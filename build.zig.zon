@@ -1,0 +1,26 @@
+.{
+    // The package name, as an enum literal. Projects import the module under this name.
+    .name = .commander,
+
+    // The version of this port. It moves independently of the commander.js version it follows,
+    // which docs/upgrading.md records.
+    .version = "0.1.0",
+
+    // The oldest compiler this builds with. Zig 0.16 moved writers under std.Io, which this
+    // library takes for its output.
+    .minimum_zig_version = "0.16.0",
+
+    // Identifies the package to the build system. Generated once and never changed.
+    .fingerprint = 0x42d318ba694cd066,
+
+    .dependencies = .{},
+
+    // What goes into the package when another project fetches it.
+    .paths = .{
+        "build.zig",
+        "build.zig.zon",
+        "src",
+        "README.md",
+        "LICENSE",
+    },
+}
