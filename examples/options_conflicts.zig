@@ -31,6 +31,7 @@
 
 const std = @import("std");
 const commander = @import("commander");
+const option_env = @import("option_env.zig");
 
 const assert = std.debug.assert;
 
@@ -93,9 +94,8 @@ pub fn main(init: std.process.Init) !void {
         .option(gpa, "--no-colour", "leave surface natural", .{})
         .action(paint_action);
 
-    _ = try program.parse(gpa, init.io, argv, .{
-        .environ_map = init.environ_map,
-    });
+    option_env.read_option_env_values(&program, init.environ_map);
+    _ = try program.parse(gpa, init.io, argv, .{});
 }
 
 //

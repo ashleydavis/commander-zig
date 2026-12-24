@@ -20,7 +20,6 @@ src/
   suggest_similar.zig     "Did you mean" suggestions
   camelcase.zig           option attribute names
   commander_error.zig     ErrorCode and CommanderError
-  use_color.zig           NO_COLOR, FORCE_COLOR and CLICOLOR_FORCE
   *.test.zig              the unit tests of each file
 examples/                 runnable programs, one per feature
   *.test.zig              the unit tests of each example

@@ -7,8 +7,8 @@
 //   chalk          `Chalk`: whether one output shows colour, and the escape codes chalk writes.
 //                  `supports_color` decides as chalk's supports-color does for these cases:
 //                  `FORCE_COLOR`, then the `--color` and `--no-color` flags, then whether the
-//                  output is a terminal with colour, which the library's `terminal.file_has_colors`
-//                  answers as Node does.
+//                  output is a terminal with colour, which `output_color.has_colors` answers as
+//                  Node does.
 //   wrap-ansi      `wrap_hard`: wraps at spaces, breaks words wider than the width, drops spaces
 //                  at line ends, and closes the open style at each line end and opens it again on
 //                  the next line, as wrap-ansi with `hard: true` does for single styles.
@@ -16,7 +16,8 @@
 //
 // As in the commander.js example, help replaces `prepare_context` (to pick the standard output's
 // or the error output's colour), `display_width`, `box_wrap` and the `style_*` functions, and the
-// output replaces `get_out_has_colors`, `get_err_has_colors` and `strip_color`.
+// output replaces `strip_color`. chalk decides the colour of each output in place of
+// `getOutHasColors` and `getErrHasColors`, so the output's `color` is `.always`.
 //
 // Without colour, as when the output is not a terminal:
 //
@@ -68,7 +69,9 @@
 //
 
 const std = @import("std");
+const builtin = @import("builtin");
 const commander = @import("commander");
+const output_color = @import("output_color.zig");
 
 const assert = std.debug.assert;
 
@@ -119,22 +122,16 @@ pub fn main(init: std.process.Init) !void {
     defer program.deinit(gpa);
 
     //
-    // The colour of each output comes from chalk, and colour codes are removed with strip-ansi,
-    // so removing codes and measuring text agree. `read_terminal_output` gives the default width
-    // functions the terminal's width.
+    // The colour of each output comes from chalk: the style functions write escape codes only for
+    // an output whose chalk shows colour, so help never has codes to remove and `color` is
+    // `.always`. Any colour codes that are removed are removed with strip-ansi, so removing codes
+    // and measuring text agree. `read_terminal_output` gives the default width functions the
+    // terminal's width.
     //
     _ = program.configure_output(.{
         .out = &stdout_writer.interface,
         .err = &stderr_writer.interface,
-        .environ_map = init.environ_map,
-        .get_out_has_colors = .{
-            .context = &chalk_stdout,
-            .get_fn = chalk_has_colors,
-        },
-        .get_err_has_colors = .{
-            .context = &chalk_stderr,
-            .get_fn = chalk_has_colors,
-        },
+        .color = .always,
         .strip_color = .{
             .strip_fn = strip_ansi,
         },
@@ -220,20 +217,10 @@ pub fn supports_color(
             return true;
         }
     }
-    return commander.terminal.file_has_colors(io, file, environ_map);
-}
-
-//
-// Returns whether the output whose `Chalk` is `context` shows colour, for `get_out_has_colors`
-// and `get_err_has_colors`.
-//
-pub fn chalk_has_colors(
-    context: ?*anyopaque,
-    output: *const commander.OutputConfiguration,
-) anyerror!bool {
-    assert(output.out != null);
-    const chalk: *const Chalk = @ptrCast(@alignCast(context.?));
-    return chalk.has_colors;
+    if (!try file.isTty(io)) {
+        return false;
+    }
+    return output_color.has_colors(environ_map, builtin.os.tag);
 }
 
 //

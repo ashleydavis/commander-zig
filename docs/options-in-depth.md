@@ -260,7 +260,7 @@ An option's value can come from several places. A later one in this list replace
 
 1. the default given when the option was declared (source `.default`);
 2. a value the program set with `set_option_value_with_source(..., .config)` before the parse (source `.config`);
-3. the environment variable named by `.env` (source `.env`), when it is set and the option was not given on the command line;
+3. the value of the environment variable named by `.env`, which the program sets in the option's `env_value` (source `.env`), when it is set and the option was not given on the command line;
 4. the command line (source `.cli`).
 
 A value from `.implies` (source `.implied`) is set only when the implied option has no value, or only a default or implied value.

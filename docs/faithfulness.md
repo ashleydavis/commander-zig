@@ -43,6 +43,8 @@ This library is a port of commander.js at commit `a5a7dc0` (version 15.1.0; see 
 | `parseInt` and `parseFloat` as option parsers | `commander.parsers.integer` and `commander.parsers.float` | Zig has no JavaScript number parsing |
 | EventEmitter methods: `.on()`, `.emit()` and the rest | the same methods, taking `.{ .context, .listener_fn }` | closures again |
 | `parse(argv, { from: 'node' })` and `{ from: 'user' }` | `.from = .process` and `.from = .user` | Zig has no Node |
+| options read their environment variable from `process.env` in the parse | the program reads each option's variable and sets the option's `env_value` before `parse`; the parse uses it at the same point and with the same rules | a shared library reads no environment: its inputs are passed in |
+| `getOutHasColors` and `getErrHasColors` read `NO_COLOR`, `FORCE_COLOR`, `CLICOLOR_FORCE` and whether each output is a terminal that shows colour | the program sets `output.color` to `.never`, `.always` or `.when_terminal`; `read_terminal_output` records whether each output is a terminal | a shared library reads no environment: its inputs are passed in |
 
 ## Not supported
 

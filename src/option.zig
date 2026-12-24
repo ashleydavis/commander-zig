@@ -164,10 +164,18 @@ pub const Option = struct {
     preset_arg: ?Value = null,
 
     //
-    // The environment variable the value is read from when the option is not on the command
-    // line.
+    // The environment variable that gives the value when the option is not on the command line.
+    // Help shows its name, and errors name it for a value from `env_value`.
     //
     env_var: ?[]const u8 = null,
+
+    //
+    // The value of `env_var`, which the program reads from its environment and sets before the
+    // parse, because the library reads no environment. The parse uses it as commander.js uses the
+    // variable's value: when the option is not on the command line. Null when the variable is not
+    // set. The program owns the text, which must outlive the parse.
+    //
+    env_value: ?[]const u8 = null,
 
     //
     // The custom parser for the option-argument.
@@ -373,8 +381,8 @@ pub const Option = struct {
     }
 
     //
-    // Sets the environment variable the option reads when it is not on the command line.
-    // Returns the option.
+    // Sets the environment variable that gives the option's value when it is not on the command
+    // line. The program reads it and sets `env_value`. Returns the option.
     //
     pub fn env(option: *Option, variable_name: []const u8) *Option {
         assert(variable_name.len > 0);

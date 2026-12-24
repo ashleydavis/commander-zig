@@ -109,7 +109,7 @@ pub fn configure_commands(command: *commander.Command, output: commander.OutputC
 }
 ```
 
-Call `commander.read_terminal_output(io, &output)` before handing the configuration out, so help wraps to the terminal's width and colour follows whether each output is a terminal.
+Call `commander.read_terminal_output(io, &output)` before handing the configuration out, so help wraps to the terminal's width. Set `output.color` to say when help shows colour: `.never`, `.always`, or `.when_terminal`. The library reads no environment, so the program decides it, for example from `NO_COLOR` or a `--color` option.
 
 ## Decide the exit code in one place
 

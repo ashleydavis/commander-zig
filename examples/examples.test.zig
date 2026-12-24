@@ -30,6 +30,7 @@ test {
     _ = @import("hook.zig");
     _ = @import("man_style_help.zig");
     _ = @import("nested_commands.zig");
+    _ = @import("option_env.zig");
     _ = @import("options_boolean_or_value.zig");
     _ = @import("options_choices.zig");
     _ = @import("options_common.zig");
@@ -42,6 +43,7 @@ test {
     _ = @import("options_negatable.zig");
     _ = @import("options_required.zig");
     _ = @import("options_variadic.zig");
+    _ = @import("output_color.zig");
     _ = @import("pass_through_options.zig");
     _ = @import("pizza.zig");
     _ = @import("positional_options.zig");

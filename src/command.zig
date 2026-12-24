@@ -15,7 +15,6 @@ const option_flags_module = @import("option_flags.zig");
 const suggest_similar_module = @import("suggest_similar.zig");
 const terminal_module = @import("terminal.zig");
 const terminal_text_module = @import("terminal_text.zig");
-const use_color_module = @import("use_color.zig");
 const value_module = @import("value.zig");
 
 const Allocator = std.mem.Allocator;
@@ -241,8 +240,8 @@ pub const HelpTextContext = struct {
     is_error: bool,
 
     //
-    // The output help goes to shows colour, as its `get_out_has_colors` or `get_err_has_colors`
-    // returned when help output started. When false, `write` removes colour codes.
+    // The output help goes to shows colour, as `output.color` and whether that output is a
+    // terminal decided when help output started. When false, `write` removes colour codes.
     //
     has_colors: bool,
 
@@ -473,26 +472,6 @@ pub const HelpWidthGetter = struct {
 };
 
 //
-// Returns whether one output shows colour, with the context it reads. It gets the output
-// configuration it belongs to, as `HelpWidthGetter` does. It is the Zig form of
-// `getOutHasColors` and `getErrHasColors`.
-//
-pub const HasColorsGetter = struct {
-    //
-    // Data the function reads. Null when none is needed.
-    //
-    context: ?*anyopaque = null,
-
-    //
-    // The function that returns whether the output shows colour.
-    //
-    get_fn: *const fn (
-        context: ?*anyopaque,
-        output: *const OutputConfiguration,
-    ) anyerror!bool,
-};
-
-//
 // Removes colour codes from text written to an output without colour, with the context it reads.
 // It returns the text owned by the caller. It is the Zig form of `stripColor`.
 //
@@ -553,20 +532,6 @@ pub const OutputConfiguration = struct {
     },
 
     //
-    // Returns whether `out` shows colour. When it does not, colour codes are removed from help.
-    //
-    get_out_has_colors: HasColorsGetter = .{
-        .get_fn = default_get_out_has_colors,
-    },
-
-    //
-    // Returns whether `err` shows colour. When it does not, colour codes are removed from help.
-    //
-    get_err_has_colors: HasColorsGetter = .{
-        .get_fn = default_get_err_has_colors,
-    },
-
-    //
     // Removes colour codes from help written to an output without colour.
     //
     strip_color: ColorStripper = .{
@@ -587,22 +552,43 @@ pub const OutputConfiguration = struct {
     err_columns: ?usize = null,
 
     //
-    // Whether the program's standard output is a terminal, which the default
-    // `get_out_has_colors` reads.
+    // Whether the program's standard output is a terminal. With `color` set to `.when_terminal`,
+    // help written to it shows colour only when this is true.
     //
     out_is_terminal: bool = false,
 
     //
-    // Whether the program's error output is a terminal, which the default `get_err_has_colors`
-    // reads.
+    // Whether the program's error output is a terminal. With `color` set to `.when_terminal`,
+    // help written to it shows colour only when this is true.
     //
     err_is_terminal: bool = false,
 
     //
-    // The environment the default colour functions read, such as `init.environ_map` in `main`.
-    // Null makes them read no variables.
+    // When help shows colour. Help reads it with the `is_terminal` field of the output it goes
+    // to. The program decides it, for example from `NO_COLOR` or a `--color` option, because the
+    // library reads no environment.
     //
-    environ_map: ?*const std.process.Environ.Map = null,
+    color: Color = .never,
+};
+
+//
+// When an output shows colour.
+//
+pub const Color = enum {
+    //
+    // Never.
+    //
+    never,
+
+    //
+    // Always, even when the output is not a terminal.
+    //
+    always,
+
+    //
+    // Only when the output is a terminal.
+    //
+    when_terminal,
 };
 
 //
@@ -639,49 +625,6 @@ pub fn default_get_err_help_width(
 ) anyerror!?usize {
     _ = context;
     return output.err_columns;
-}
-
-//
-// Returns whether the program's standard output shows colour: what the colour environment
-// variables force (see `use_color`), otherwise whether it is a terminal with colour (see
-// `terminal.has_colors`). It is the commander.js default `getOutHasColors`. It reads
-// `output.environ_map` and `output.out_is_terminal`.
-//
-pub fn default_get_out_has_colors(
-    context: ?*anyopaque,
-    output: *const OutputConfiguration,
-) anyerror!bool {
-    _ = context;
-    return output_has_colors(output, output.out_is_terminal);
-}
-
-//
-// Returns whether the program's error output shows colour, as `default_get_out_has_colors` does
-// for the standard output. It is the commander.js default `getErrHasColors`.
-//
-pub fn default_get_err_has_colors(
-    context: ?*anyopaque,
-    output: *const OutputConfiguration,
-) anyerror!bool {
-    _ = context;
-    return output_has_colors(output, output.err_is_terminal);
-}
-
-//
-// Returns whether an output shows colour, for the default colour functions: commander.js
-// `useColor() ?? (stream.isTTY && stream.hasColors())`, reading `output.environ_map`, with
-// `is_terminal` saying whether the output is a terminal.
-//
-pub fn output_has_colors(output: *const OutputConfiguration, is_terminal: bool) bool {
-    if (output.environ_map) |environ_map| {
-        if (use_color_module.use_color(environ_map)) |is_color_forced| {
-            return is_color_forced;
-        }
-    }
-    if (!is_terminal) {
-        return false;
-    }
-    return terminal_module.has_colors(output.environ_map, builtin.os.tag);
 }
 
 //
@@ -1067,10 +1010,6 @@ pub const ParseOptions = struct {
     //
     from: ParseFrom = .process,
 
-    //
-    // The environment that options with `env` read. Null reads no environment variables.
-    //
-    environ_map: ?*const std.process.Environ.Map = null,
 };
 
 //
@@ -1158,16 +1097,6 @@ pub const RawOptionValue = union(enum) {
     // The option-argument text.
     //
     text: []const u8,
-};
-
-//
-// The parse settings passed down while a command line is parsed.
-//
-pub const ParseContext = struct {
-    //
-    // The environment that options with `env` read.
-    //
-    environ_map: ?*const std.process.Environ.Map,
 };
 
 //
@@ -3656,10 +3585,7 @@ pub const Command = struct {
         command_value.__clear_exit_error(gpa);
         try command_value.__prepare_for_parse(gpa);
         const user_args = try command_value.__prepare_user_args(gpa, strings, options.from);
-        const context: ParseContext = .{
-            .environ_map = options.environ_map,
-        };
-        try command_value.__parse_command(gpa, io, context, &.{}, user_args);
+        try command_value.__parse_command(gpa, io, &.{}, user_args);
         return command_value;
     }
 
@@ -3822,14 +3748,13 @@ pub const Command = struct {
         command_value: *Command,
         gpa: Allocator,
         io: std.Io,
-        context: ParseContext,
         operands_before: []const []const u8,
         unknown_args: []const []const u8,
     ) anyerror!void {
         var parsed = try command_value.parse_options(gpa, unknown_args);
         defer parsed.deinit(gpa);
 
-        try command_value.__parse_options_env(gpa, context);
+        try command_value.__parse_options_env(gpa);
         try command_value.__parse_options_implied(gpa);
 
         var operands: std.ArrayList([]const u8) = .empty;
@@ -3847,7 +3772,6 @@ pub const Command = struct {
                 return command_value.__dispatch_subcommand(
                     gpa,
                     io,
-                    context,
                     operands.items[0],
                     operands.items[1..],
                     unknown,
@@ -3859,7 +3783,7 @@ pub const Command = struct {
                     if (operands.items.len > 1) {
                         subcommand_name = operands.items[1];
                     }
-                    return command_value.__dispatch_help_command(gpa, io, context, subcommand_name);
+                    return command_value.__dispatch_help_command(gpa, io, subcommand_name);
                 }
             }
         }
@@ -3868,7 +3792,6 @@ pub const Command = struct {
             return command_value.__dispatch_subcommand(
                 gpa,
                 io,
-                context,
                 default_name,
                 operands.items,
                 unknown,
@@ -3921,7 +3844,6 @@ pub const Command = struct {
                 return command_value.__dispatch_subcommand(
                     gpa,
                     io,
-                    context,
                     "*",
                     operands.items,
                     unknown,
@@ -3973,7 +3895,6 @@ pub const Command = struct {
         command_value: *Command,
         gpa: Allocator,
         io: std.Io,
-        context: ParseContext,
         subcommand_name: []const u8,
         operands: []const []const u8,
         unknown: []const []const u8,
@@ -3989,7 +3910,7 @@ pub const Command = struct {
                 try entry.hook.hook_fn(gpa, io, entry.hook.context, command_value, subcommand);
             }
         }
-        return subcommand.__parse_command(gpa, io, context, operands, unknown);
+        return subcommand.__parse_command(gpa, io, operands, unknown);
     }
 
     //
@@ -4000,7 +3921,6 @@ pub const Command = struct {
         command_value: *Command,
         gpa: Allocator,
         io: std.Io,
-        context: ParseContext,
         subcommand_name: ?[]const u8,
     ) anyerror!void {
         const help_target_name = subcommand_name orelse {
@@ -4016,7 +3936,6 @@ pub const Command = struct {
         return command_value.__dispatch_subcommand(
             gpa,
             io,
-            context,
             help_target_name,
             &.{},
             &.{help_flag},
@@ -4778,22 +4697,12 @@ pub const Command = struct {
     }
 
     //
-    // Sets the value of every option with an environment variable that is set, unless the option
-    // was given on the command line. Runs after the command line so a parser is called once.
+    // Sets the value of every option whose `env_value` the program set, unless the option was
+    // given on the command line. Runs after the command line so a parser is called once.
     //
-    pub fn __parse_options_env(
-        command_value: *Command,
-        gpa: Allocator,
-        context: ParseContext,
-    ) anyerror!void {
-        const environ_map = context.environ_map orelse {
-            return;
-        };
+    pub fn __parse_options_env(command_value: *Command, gpa: Allocator) anyerror!void {
         for (command_value.options.items) |each_option| {
-            const env_name = each_option.env_var orelse {
-                continue;
-            };
-            const env_value = environ_map.get(env_name) orelse {
+            const env_value = each_option.env_value orelse {
                 continue;
             };
             var is_replaceable = command_value.get_option_value(each_option.attribute_name) == null;
@@ -5375,13 +5284,17 @@ pub const Command = struct {
         context: HelpContextOptions,
     ) anyerror!OutputContext {
         const output = &command_value.output;
-        var colors_getter = output.get_out_has_colors;
+        var is_terminal = output.out_is_terminal;
         var width_getter = output.get_out_help_width;
         if (context.is_error) {
-            colors_getter = output.get_err_has_colors;
+            is_terminal = output.err_is_terminal;
             width_getter = output.get_err_help_width;
         }
-        const has_colors = try colors_getter.get_fn(colors_getter.context, output);
+        const has_colors = switch (output.color) {
+            .never => false,
+            .always => true,
+            .when_terminal => is_terminal,
+        };
         const help_width = try width_getter.get_fn(width_getter.context, output);
         return .{
             .is_error = context.is_error,

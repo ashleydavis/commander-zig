@@ -5,7 +5,7 @@ The processing starts with an array of args. Each command processes and removes 
 Starting with top-level command (program):
 
 - parse options: parse recognised options (for this command) and remove from args
-- parse env: look for environment variables (for this command), when `parse` was given `.environ_map`
+- parse env: use the environment variable values the program set in `env_value` (for this command)
 - process implied: set any implied option values (for this command)
 - if the first arg is a subcommand
     - call `.pre_subcommand` hooks

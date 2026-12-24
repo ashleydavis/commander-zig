@@ -1247,24 +1247,6 @@ fn red_display_width(help: *const Help, text: []const u8) usize {
 }
 
 //
-// Returns true, for an output that shows colour.
-//
-fn colors_on(context: ?*anyopaque, output: *const command_module.OutputConfiguration) !bool {
-    _ = context;
-    _ = output;
-    return true;
-}
-
-//
-// Returns false, for an output without colour.
-//
-fn colors_off(context: ?*anyopaque, output: *const command_module.OutputConfiguration) !bool {
-    _ = context;
-    _ = output;
-    return false;
-}
-
-//
 // Removes the `RED ` and ` DER` that `red` adds, as the `stripColor` of help.style.test.js does.
 //
 fn strip_red(gpa: Allocator, context: ?*anyopaque, text: []const u8) anyerror![]u8 {
@@ -1282,9 +1264,7 @@ fn strip_red(gpa: Allocator, context: ?*anyopaque, text: []const u8) anyerror![]
 fn declare_style_program(gpa: Allocator, program: *Command) !void {
     _ = program.name("program");
     _ = program.description("program description");
-    program.output.get_out_has_colors = .{
-        .get_fn = colors_on,
-    };
+    program.output.color = .always;
     _ = program.argument(gpa, "<file>", "arg description", .{});
     const sub = program.command(gpa, "subcommand", .{});
     _ = sub.description("sub description");
@@ -1464,13 +1444,9 @@ test "style and output colour" {
 
         _ = program.argument(gpa, "<file>", "arg description", .{});
         if (has_colors) {
-            program.output.get_out_has_colors = .{
-                .get_fn = colors_on,
-            };
+            program.output.color = .always;
         } else {
-            program.output.get_out_has_colors = .{
-                .get_fn = colors_off,
-            };
+            program.output.color = .never;
         }
         program.output.strip_color = .{
             .strip_fn = strip_red,

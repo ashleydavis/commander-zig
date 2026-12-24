@@ -67,7 +67,7 @@ _ = program.configure_help(.{
 });
 ```
 
-There is built-in support for detecting whether the output has colors, and respecting environment variables for `NO_COLOR`, `FORCE_COLOR`, and `CLICOLOR_FORCE`. The detection reads whether the program's standard output and error output are terminals, and their widths, from what `commander.read_terminal_output(io, &program.output)` records, and reads the environment from `output.environ_map`. Call `read_terminal_output` with `init.io`, and set `environ_map` to `init.environ_map`, in `main`. The style functions always get called and color is stripped afterwards if needed using the `strip_color` field of the command's `output`.
+The program decides when help shows colour, in the `color` field of the command's `output`: `.never`, `.always`, or `.when_terminal`. The library reads no environment, so respecting `NO_COLOR`, `FORCE_COLOR` and `CLICOLOR_FORCE` is the program's job. [output_color.zig](../examples/output_color.zig) does it as commander.js does. `commander.read_terminal_output(init.io, &program.output)` records whether the program's standard output and error output are terminals, which `.when_terminal` reads, and their widths. The style functions always get called and color is stripped afterwards if needed using the `strip_color` field of the command's `output`.
 
 This annotated help output shows where the stringify and style functions are used. The first output is for a program with subcommands, and the second output is for a subcommand with arguments.
 

@@ -23,6 +23,7 @@
 
 const std = @import("std");
 const commander = @import("commander");
+const output_color = @import("output_color.zig");
 
 const assert = std.debug.assert;
 
@@ -43,13 +44,13 @@ pub fn main(init: std.process.Init) !void {
     defer program.deinit(gpa);
 
     //
-    // With what `read_terminal_output` finds and the environment, the default width and colour
-    // functions answer for the real outputs, as commander.js does.
+    // With what `read_terminal_output` finds and the colour the environment gives, the help width
+    // and colour are those of the real outputs, as commander.js does.
     //
     program.output = .{
         .out = &stdout_writer.interface,
         .err = &stderr_writer.interface,
-        .environ_map = init.environ_map,
+        .color = output_color.output_color(init.environ_map),
     };
     try commander.read_terminal_output(init.io, &program.output);
     _ = program.configure_help(.{

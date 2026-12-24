@@ -22,7 +22,6 @@ test "every declaration compiles" {
     std.testing.refAllDecls(@import("option_flags.zig"));
     std.testing.refAllDecls(@import("suggest_similar.zig"));
     std.testing.refAllDecls(@import("terminal_text.zig"));
-    std.testing.refAllDecls(@import("use_color.zig"));
     std.testing.refAllDecls(@import("value.zig"));
     std.testing.refAllDecls(root.Command);
     std.testing.refAllDecls(root.Option);

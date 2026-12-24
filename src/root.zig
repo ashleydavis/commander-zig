@@ -14,7 +14,6 @@ const option_flags_module = @import("option_flags.zig");
 const suggest_similar_module = @import("suggest_similar.zig");
 const terminal_module = @import("terminal.zig");
 const terminal_text_module = @import("terminal_text.zig");
-const use_color_module = @import("use_color.zig");
 const value_module = @import("value.zig");
 
 pub const Command = command_module.Command;
@@ -40,14 +39,12 @@ pub const ArgumentDescription = command_module.ArgumentDescription;
 pub const OutputConfiguration = command_module.OutputConfiguration;
 pub const ErrorWriter = command_module.ErrorWriter;
 pub const HelpWidthGetter = command_module.HelpWidthGetter;
-pub const HasColorsGetter = command_module.HasColorsGetter;
 pub const ColorStripper = command_module.ColorStripper;
 pub const default_output_error = command_module.default_output_error;
 pub const read_terminal_output = command_module.read_terminal_output;
+pub const Color = command_module.Color;
 pub const default_get_out_help_width = command_module.default_get_out_help_width;
 pub const default_get_err_help_width = command_module.default_get_err_help_width;
-pub const default_get_out_has_colors = command_module.default_get_out_has_colors;
-pub const default_get_err_has_colors = command_module.default_get_err_has_colors;
 pub const default_strip_color = command_module.default_strip_color;
 pub const CommandFactory = command_module.CommandFactory;
 pub const OptionFactory = command_module.OptionFactory;
@@ -113,7 +110,6 @@ pub const help = help_module;
 //
 pub const terminal = terminal_module;
 
-pub const use_color = use_color_module.use_color;
 pub const strip_vt_control_characters = terminal_text_module.strip_vt_control_characters;
 pub const suggest_similar = suggest_similar_module.suggest_similar;
 pub const camelcase = camelcase_module.camelcase;
@@ -140,7 +136,6 @@ test {
     _ = suggest_similar_module;
     _ = terminal_module;
     _ = terminal_text_module;
-    _ = use_color_module;
     _ = value_module;
     _ = @import("root.test.zig");
 }

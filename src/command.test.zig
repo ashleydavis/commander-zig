@@ -603,14 +603,8 @@ test "invalid option value" {
         "error: option '-i, --integer <number>' argument 'abc' is invalid. Not a number.",
     );
 
-    var environ_map: std.process.Environ.Map = .init(gpa);
-    defer environ_map.deinit();
-
-    try environ_map.put("INTEGER", "xyz");
-    try testing.expectError(error.CommanderError, program.parse(gpa, testing.io, &.{}, .{
-        .from = .user,
-        .environ_map = &environ_map,
-    }));
+    program.find_option("--integer").?.env_value = "xyz";
+    try testing.expectError(error.CommanderError, parse_user(gpa, &program, &.{}));
     try expect_exit(
         &program,
         .invalid_argument,
@@ -618,6 +612,7 @@ test "invalid option value" {
         "error: option '-i, --integer <number>' value 'xyz' from env 'INTEGER' is invalid. " ++
             "Not a number.",
     );
+    program.find_option("--integer").?.env_value = null;
 
     try testing.expectError(error.ParserBroke, parse_user(gpa, &program, &.{ "-b", "x" }));
 
@@ -660,9 +655,9 @@ test "option choices" {
 }
 
 //
-// Goal: environment variables set option values unless the command line does, and a flag is set
-// by any value of its variable.
-// Method: parse with an environment map holding values for a value option and a flag.
+// Goal: values the program sets from the environment set options unless the command line does,
+// and a flag is set by any value of its variable.
+// Method: set `env_value` on a value option and a flag, then parse.
 //
 test "options from the environment" {
     const gpa = testing.allocator;
@@ -683,27 +678,19 @@ test "options from the environment" {
         .env = "UNSET_VARIABLE",
     });
 
-    var environ_map: std.process.Environ.Map = .init(gpa);
-    defer environ_map.deinit();
+    program.find_option("--port").?.env_value = "9001";
+    program.find_option("--debug").?.env_value = "verbose";
 
-    try environ_map.put("PORT", "9001");
-    try environ_map.put("DEBUG_LEVEL", "verbose");
-
-    _ = try program.parse(gpa, testing.io, &.{}, .{
-        .from = .user,
-        .environ_map = &environ_map,
-    });
+    try parse_user(gpa, &program, &.{});
     try expect_string(&program, "port", "9001");
     try testing.expectEqual(
         value_module.ValueSource.env,
         program.get_option_value_source("port").?,
     );
     try expect_boolean(&program, "debug", true);
+    try testing.expect(program.get_option_value("unset") == null);
 
-    _ = try program.parse(gpa, testing.io, &.{ "--port", "8080" }, .{
-        .from = .user,
-        .environ_map = &environ_map,
-    });
+    try parse_user(gpa, &program, &.{ "--port", "8080" });
     try expect_string(&program, "port", "8080");
     try testing.expectEqual(
         value_module.ValueSource.cli,
@@ -711,16 +698,13 @@ test "options from the environment" {
     );
 
     _ = program.set_option_value_with_source(gpa, "debug", .{ .boolean = false }, .cli);
-    _ = try program.parse(gpa, testing.io, &.{"-d"}, .{
-        .from = .user,
-        .environ_map = &environ_map,
-    });
+    try parse_user(gpa, &program, &.{"-d"});
     try expect_boolean(&program, "debug", true);
 }
 
 //
 // Goal: a value set from configuration is replaced by the environment.
-// Method: set a value with source `config`, then parse with the variable set.
+// Method: set a value with source `config`, then parse with `env_value` set.
 //
 test "environment replaces configuration" {
     const gpa = testing.allocator;
@@ -735,14 +719,8 @@ test "environment replaces configuration" {
     });
     _ = program.set_option_value_with_source(gpa, "port", .{ .string = "1" }, .config);
 
-    var environ_map: std.process.Environ.Map = .init(gpa);
-    defer environ_map.deinit();
-
-    try environ_map.put("PORT", "2");
-    _ = try program.parse(gpa, testing.io, &.{}, .{
-        .from = .user,
-        .environ_map = &environ_map,
-    });
+    program.find_option("--port").?.env_value = "2";
+    try parse_user(gpa, &program, &.{});
     try expect_string(&program, "port", "2");
 }
 
@@ -822,20 +800,15 @@ test "conflicting options" {
         "error: option '--cash' cannot be used with option '--credit-card'",
     );
 
-    var environ_map: std.process.Environ.Map = .init(gpa);
-    defer environ_map.deinit();
-
-    try environ_map.put("CREDIT_CARD", "1");
-    try testing.expectError(error.CommanderError, program.parse(gpa, testing.io, &.{"--cash"}, .{
-        .from = .user,
-        .environ_map = &environ_map,
-    }));
+    program.find_option("--credit-card").?.env_value = "1";
+    try testing.expectError(error.CommanderError, parse_user(gpa, &program, &.{"--cash"}));
     try expect_exit(
         &program,
         .conflicting_option,
         1,
         "error: option '--cash' cannot be used with environment variable 'CREDIT_CARD'",
     );
+    program.find_option("--credit-card").?.env_value = null;
 
     try testing.expectError(
         error.CommanderError,
@@ -1878,9 +1851,7 @@ test "show help after error and error output" {
     program.output.output_error = .{
         .write_fn = command_module.default_output_error,
     };
-    program.output.get_err_has_colors = .{
-        .get_fn = colors_off,
-    };
+    program.output.color = .never;
     _ = program.show_help_after_error(.{ .message = "\x1b[1m(add --help)\x1b[22m" });
     try testing.expectError(error.CommanderError, parse_user(gpa, &program, &.{"--bad"}));
     try testing.expectEqualStrings(
@@ -1891,24 +1862,6 @@ test "show help after error and error output" {
     test_output.err.clearRetainingCapacity();
     try program.__write_err("\x1b[1mbold\x1b[22m");
     try testing.expectEqualStrings("\x1b[1mbold\x1b[22m", test_output.err_text());
-}
-
-//
-// Returns true, for an output that shows colour.
-//
-fn colors_on(context: ?*anyopaque, output: *const command_module.OutputConfiguration) !bool {
-    _ = context;
-    _ = output;
-    return true;
-}
-
-//
-// Returns false, for an output without colour.
-//
-fn colors_off(context: ?*anyopaque, output: *const command_module.OutputConfiguration) !bool {
-    _ = context;
-    _ = output;
-    return false;
 }
 
 //
@@ -1955,9 +1908,8 @@ test "help information colour and width" {
 
     try testing.expect(std.mem.indexOf(u8, plain, "\x1b[1m") == null);
 
-    program.output.get_out_has_colors = .{
-        .get_fn = colors_on,
-    };
+    program.output.color = .when_terminal;
+    program.output.out_is_terminal = true;
     const coloured = try program.help_information(gpa, .{});
     defer gpa.free(coloured);
 
@@ -2017,31 +1969,27 @@ test "output help colour" {
     try testing.expect(std.mem.startsWith(u8, test_output.out_text(), "Usage: program"));
 
     test_output.out.clearRetainingCapacity();
-    program.output.get_out_has_colors = .{
-        .get_fn = colors_on,
-    };
+    program.output.color = .always;
     try program.output_help(gpa, .{});
     try testing.expect(std.mem.startsWith(u8, test_output.out_text(), "\x1b[1mUsage:\x1b[22m"));
 }
 
 //
-// Goal: with nothing read from the terminal and no environment the default output functions find
-// no width and no colour, as commander.js does for an output that is not a terminal.
+// Goal: with nothing read from the terminal the default width functions find no width, as
+// commander.js does for an output that is not a terminal.
 // Method: call each default with an empty output configuration.
 //
 test "default output functions with nothing read from the terminal" {
     const output: command_module.OutputConfiguration = .{};
     try testing.expect(try command_module.default_get_out_help_width(null, &output) == null);
     try testing.expect(try command_module.default_get_err_help_width(null, &output) == null);
-    try testing.expect(!try command_module.default_get_out_has_colors(null, &output));
-    try testing.expect(!try command_module.default_get_err_has_colors(null, &output));
 }
 
 //
-// Goal: after `read_terminal_output` the default width and colour functions report what the real
-// standard output and error output are, as commander.js reads `process.stdout` and
-// `process.stderr`.
-// Method: compare each default with `terminal` on the same files.
+// Goal: after `read_terminal_output` the default width functions report the widths of the real
+// standard output and error output, and the configuration records whether each is a terminal, as
+// commander.js reads `process.stdout` and `process.stderr`.
+// Method: compare each with `terminal_columns` and `isTty` on the same files.
 //
 test "default output functions after read_terminal_output" {
     var output: command_module.OutputConfiguration = .{};
@@ -2056,59 +2004,79 @@ test "default output functions after read_terminal_output" {
         try terminal_module.terminal_columns(testing.io, stderr),
         try command_module.default_get_err_help_width(null, &output),
     );
-    try testing.expectEqual(
-        try terminal_module.file_has_colors(testing.io, stdout, null),
-        try command_module.default_get_out_has_colors(null, &output),
-    );
-    try testing.expectEqual(
-        try terminal_module.file_has_colors(testing.io, stderr, null),
-        try command_module.default_get_err_has_colors(null, &output),
-    );
+    try testing.expectEqual(try stdout.isTty(testing.io), output.out_is_terminal);
+    try testing.expectEqual(try stderr.isTty(testing.io), output.err_is_terminal);
 }
 
 //
-// Goal: the colour environment variables decide colour before the terminal is looked at, as
-// commander.js `useColor` does: `NO_COLOR` turns it off and `FORCE_COLOR` turns it on.
-// Method: the environment cases of command.configureOutput.test.js, through `environ_map`.
+// Goal: `color` decides whether help shows colour: never, always, or only on an output that is a
+// terminal, read separately for standard output and error output.
+// Method: write help and error help with a bold `style_title` for each setting.
 //
-test "default colour functions read the environment" {
+test "color decides whether help shows colour" {
     const gpa = testing.allocator;
+    var test_output: TestOutput = .init(gpa);
+    defer test_output.deinit();
+
+    var program = make_program(&test_output);
+    defer program.deinit(gpa);
+
+    program.help_configuration.style_title = bold_title;
     const Case = struct {
-        name: []const u8,
-        value: []const u8,
-        has_colors: bool,
+        color: command_module.Color,
+        out_is_terminal: bool,
+        err_is_terminal: bool,
+        out_has_colors: bool,
+        err_has_colors: bool,
     };
     const cases = [_]Case{
-        .{ .name = "NO_COLOR", .value = "1", .has_colors = false },
-        .{ .name = "FORCE_COLOR", .value = "1", .has_colors = true },
-        .{ .name = "FORCE_COLOR", .value = "0", .has_colors = false },
-        .{ .name = "CLICOLOR_FORCE", .value = "1", .has_colors = true },
+        .{
+            .color = .never,
+            .out_is_terminal = true,
+            .err_is_terminal = true,
+            .out_has_colors = false,
+            .err_has_colors = false,
+        },
+        .{
+            .color = .always,
+            .out_is_terminal = false,
+            .err_is_terminal = false,
+            .out_has_colors = true,
+            .err_has_colors = true,
+        },
+        .{
+            .color = .when_terminal,
+            .out_is_terminal = true,
+            .err_is_terminal = false,
+            .out_has_colors = true,
+            .err_has_colors = false,
+        },
+        .{
+            .color = .when_terminal,
+            .out_is_terminal = false,
+            .err_is_terminal = true,
+            .out_has_colors = false,
+            .err_has_colors = true,
+        },
     };
     for (cases) |case| {
-        var environ_map: std.process.Environ.Map = .init(gpa);
-        defer environ_map.deinit();
+        program.output.color = case.color;
+        program.output.out_is_terminal = case.out_is_terminal;
+        program.output.err_is_terminal = case.err_is_terminal;
 
-        try environ_map.put(case.name, case.value);
-        const output: command_module.OutputConfiguration = .{
-            .environ_map = &environ_map,
-        };
-        try testing.expectEqual(
-            case.has_colors,
-            try command_module.default_get_out_has_colors(null, &output),
-        );
-        try testing.expectEqual(
-            case.has_colors,
-            try command_module.default_get_err_has_colors(null, &output),
-        );
+        const out_help = try program.help_information(gpa, .{});
+        defer gpa.free(out_help);
+
+        const err_help = try program.help_information(gpa, .{
+            .is_error = true,
+        });
+        defer gpa.free(err_help);
+
+        const is_out_bold = std.mem.indexOf(u8, out_help, "\x1b[1m") != null;
+        const is_err_bold = std.mem.indexOf(u8, err_help, "\x1b[1m") != null;
+        try testing.expectEqual(case.out_has_colors, is_out_bold);
+        try testing.expectEqual(case.err_has_colors, is_err_bold);
     }
-
-    var empty_map: std.process.Environ.Map = .init(gpa);
-    defer empty_map.deinit();
-
-    const unset: command_module.OutputConfiguration = .{
-        .environ_map = &empty_map,
-    };
-    try testing.expect(!try command_module.default_get_out_has_colors(null, &unset));
 }
 
 //
@@ -2152,10 +2120,8 @@ test "output configuration copied to subcommands" {
     try testing.expectEqual(&width, @as(*usize, @ptrCast(@alignCast(
         sub.output.get_out_help_width.context.?,
     ))));
-    sub.output.get_out_has_colors = .{
-        .get_fn = colors_on,
-    };
-    try testing.expect(!try program.output.get_out_has_colors.get_fn(null, &program.output));
+    sub.output.color = .always;
+    try testing.expectEqual(command_module.Color.never, program.output.color);
 }
 
 //
@@ -3517,18 +3483,12 @@ test "command:<name> listener" {
 // Goal: an option on the command line emits `option:<name>` only, and one from the environment
 // emits `optionEnv:<name>` only, with the value, or with no arguments for a boolean or negated
 // option, as the commander.js tests of the events dispatched for env check.
-// Method: add listeners for both events and parse with the command line, the environment or
-// both.
+// Method: add listeners for both events and parse with the command line, `env_value` or both.
 //
 test "option and optionEnv events" {
     const gpa = testing.allocator;
     var test_output: TestOutput = .init(gpa);
     defer test_output.deinit();
-
-    var environ_map: std.process.Environ.Map = .init(gpa);
-    defer environ_map.deinit();
-
-    try environ_map.put("BAR", "env");
 
     var program = make_program(&test_output);
     defer program.deinit(gpa);
@@ -3540,18 +3500,13 @@ test "option and optionEnv events" {
     _ = program.option(gpa, "-f, --foo <required...>", "foo", .{
         .env = "BAR",
     });
-    _ = try program.parse(gpa, testing.io, &.{ "--foo", "cli" }, .{
-        .from = .user,
-        .environ_map = &environ_map,
-    });
+    program.find_option("--foo").?.env_value = "env";
+    try parse_user(gpa, &program, &.{ "--foo", "cli" });
     try testing.expectEqual(@as(u32, 1), option_recorder.calls);
     try testing.expectEqualStrings("value:cli", option_recorder.text());
     try testing.expectEqual(@as(u32, 0), env_recorder.calls);
 
-    _ = try program.parse(gpa, testing.io, &.{}, .{
-        .from = .user,
-        .environ_map = &environ_map,
-    });
+    try parse_user(gpa, &program, &.{});
     try testing.expectEqual(@as(u32, 1), option_recorder.calls);
     try testing.expectEqual(@as(u32, 1), env_recorder.calls);
     try testing.expectEqualStrings("value:env", env_recorder.text());
@@ -3564,10 +3519,8 @@ test "option and optionEnv events" {
     _ = optional.option(gpa, "-f, --foo [optional]", "foo", .{
         .env = "BAR",
     });
-    _ = try optional.parse(gpa, testing.io, &.{}, .{
-        .from = .user,
-        .environ_map = &environ_map,
-    });
+    optional.find_option("--foo").?.env_value = "env";
+    try parse_user(gpa, &optional, &.{});
     try testing.expectEqualStrings("value:env", optional_recorder.text());
 
     var boolean = make_program(&test_output);
@@ -3583,10 +3536,9 @@ test "option and optionEnv events" {
     _ = boolean.option(gpa, "-B, --no-bar", "no bar", .{
         .env = "BAR",
     });
-    _ = try boolean.parse(gpa, testing.io, &.{}, .{
-        .from = .user,
-        .environ_map = &environ_map,
-    });
+    boolean.find_option("--foo").?.env_value = "env";
+    boolean.find_option("--no-bar").?.env_value = "env";
+    try parse_user(gpa, &boolean, &.{});
     try testing.expectEqualStrings("none", boolean_recorder.text());
     try testing.expectEqualStrings("none", negated_recorder.text());
     try testing.expectEqual(false, boolean.get_option_value("bar").?.boolean);

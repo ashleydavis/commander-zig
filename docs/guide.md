@@ -448,13 +448,18 @@ $ options_extra --disable-server --port 8000
 error: option '--disable-server' cannot be used with option '-p, --port <number>'
 ```
 
-An option reads its environment variable only when the program passes the environment to `parse`:
+The library reads no environment. The program reads each option's environment variable and gives the value to the option in `env_value` before `parse`. The parse then uses it as commander.js uses the variable:
 
 ```zig
-_ = try program.parse(gpa, init.io, argv, .{
-    .environ_map = init.environ_map,
-});
+for (program.options.items) |each_option| {
+    if (each_option.env_var) |env_var| {
+        each_option.env_value = init.environ_map.get(env_var);
+    }
+}
+_ = try program.parse(gpa, init.io, argv, .{});
 ```
+
+The options of subcommands need their values too. [option_env.zig](../examples/option_env.zig) sets them for every command.
 
 You can also construct an `Option` explicitly with `commander.Option.create`, set it up with its functions (`default`, `preset`, `env`, `choices`, `conflicts`, `implies`, `arg_parser`, `make_option_mandatory`, `hide_help` and `help_group`), then add it with `add_option`. `Option.create` returns an error union, as `new Option()` can throw, and the option's functions return the option, so they chain. `add_option` takes ownership of the option whatever happens: when it refuses the option, it records the error and frees the option. Use the option after the call only when `check_definition` returns no error. `add_option` stores the option's default, so set the default first.
 
@@ -1200,7 +1205,7 @@ The program prints `VERBOSE` from the environment after `parse`. The listener ge
 | event name | emitted by | `event_args` |
 | :-- | :-- | :-- |
 | `option:<name>` | the command, for an option on the command line | `.{ .option_value = text }`, `.{ .option_value = null }` for an optional value left out, or `.none` for an option that takes no value |
-| `optionEnv:<name>` | the command, for an option read from its environment variable | `.{ .option_value = text }`, or `.none` for an option that takes no value |
+| `optionEnv:<name>` | the command, for an option whose `env_value` the program set | `.{ .option_value = text }`, or `.none` for an option that takes no value |
 | `command:<name>` | the parent, after the subcommand's action, or in place of it when the subcommand has none | `.{ .command = .{ .operands, .unknown } }` |
 | `command:*` | the command, when it has operands, no action and no subcommand they name; the listener replaces the unknown command error and the checks of the operands and unknown options | `.{ .command = .{ .operands, .unknown } }` |
 | `beforeAllHelp`, `beforeHelp`, `afterHelp`, `afterAllHelp` | help, as for `add_help_text` | `.{ .help = .{ .is_error, .command } }`; `event_args.help.write(gpa, text)` writes where the help goes |
@@ -1239,7 +1244,7 @@ _ = try program.parse(gpa, init.io, &.{ "--port", "80" }, .{
 });
 ```
 
-The `.environ_map` option passes the environment, for options that read an environment variable. A command can be parsed more than once. Each parse starts from the option values the command had before its first parse.
+A command can be parsed more than once. Each parse starts from the option values the command had before its first parse.
 
 `.parseAsync()` is left out, because actions and hooks are ordinary functions.
 
@@ -1404,7 +1409,9 @@ _ = program.configure_output(.{
 });
 ```
 
-The other function fields are `get_out_help_width` and `get_err_help_width`, which return the width help wraps to, `get_out_has_colors` and `get_err_has_colors`, which return whether each output shows colour, and `strip_color`, which removes colour codes from help written to an output without colour. Each holds the commander.js default, a public `commander.default_...` function, until you replace it. The defaults look at the program's standard output and error output: the width is the terminal's column count, and colour follows `NO_COLOR`, `FORCE_COLOR` and `CLICOLOR_FORCE`, then whether the output is a terminal that shows colour, as Node decides. They use the `io` and `environ_map` fields to look at the terminal and read the environment, so set those to `init.io` and `init.environ_map` in `main`; without them, the outputs are taken not to be terminals and the environment to be empty.
+The other function fields are `get_out_help_width` and `get_err_help_width`, which return the width help wraps to, and `strip_color`, which removes colour codes from help written to an output without colour. Each holds the commander.js default, a public `commander.default_...` function, until you replace it. The default width is the terminal's column count, which `commander.read_terminal_output(init.io, &program.output)` reads, with whether each output is a terminal.
+
+The `color` field says when help shows colour: `.never` (the default), `.always`, or `.when_terminal`, which gives colour only to an output that is a terminal. It stands in for commander.js `getOutHasColors` and `getErrHasColors`. The library reads no environment, so the program sets it, for example from `NO_COLOR`, `FORCE_COLOR` and `CLICOLOR_FORCE`, or from a `--color` option. [output_color.zig](../examples/output_color.zig) decides it from the environment as commander.js and Node do.
 
 ### Additional documentation
 

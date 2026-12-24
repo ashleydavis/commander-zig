@@ -48,6 +48,7 @@
 
 const std = @import("std");
 const commander = @import("commander");
+const option_env = @import("option_env.zig");
 
 const assert = std.debug.assert;
 
@@ -89,9 +90,8 @@ pub fn main(init: std.process.Init) !void {
         .env = "SIZE",
     });
 
-    _ = try program.parse(gpa, init.io, argv, .{
-        .environ_map = init.environ_map,
-    });
+    option_env.read_option_env_values(&program, init.environ_map);
+    _ = try program.parse(gpa, init.io, argv, .{});
 
     const stdout = &stdout_writer.interface;
     try write_js_options(stdout, program.opts());

@@ -25,19 +25,14 @@
 
 const std = @import("std");
 const commander = @import("commander");
+const option_env = @import("option_env.zig");
 
 const assert = std.debug.assert;
 
 //
-// What the hooks of this program read and record. The hooks get it as their context.
+// What the hooks of this program record. The hooks get it as their context.
 //
 pub const HookRecords = struct {
-    //
-    // The process environment. The `--env` hook sets `PORT` in it before `start` is parsed, and
-    // the parse reads `PORT` from it, so the change reaches the `--port` option.
-    //
-    environ_map: *std.process.Environ.Map,
-
     //
     // When the action started, set by the `--profile` hook before the action.
     //
@@ -58,9 +53,7 @@ pub fn main(init: std.process.Init) !void {
     var stderr_buffer: [4096]u8 = undefined;
     var stderr_writer = std.Io.File.stderr().writer(init.io, &stderr_buffer);
 
-    var records: HookRecords = .{
-        .environ_map = init.environ_map,
-    };
+    var records: HookRecords = .{};
 
     var program: commander.Command = .{};
     defer program.deinit(gpa);
@@ -90,7 +83,6 @@ pub fn main(init: std.process.Init) !void {
     _ = program
         .option(gpa, "--env <filename>", "specify environment file", .{})
         .hook(gpa, .pre_subcommand, .{
-            .context = &records,
             .hook_fn = env_pre_subcommand,
         });
 
@@ -109,9 +101,8 @@ pub fn main(init: std.process.Init) !void {
         })
         .action(start_action);
 
-    _ = try program.parse(gpa, init.io, argv, .{
-        .environ_map = init.environ_map,
-    });
+    option_env.read_option_env_values(&program, init.environ_map);
+    _ = try program.parse(gpa, init.io, argv, .{});
 }
 
 //
@@ -197,8 +188,8 @@ pub fn trace_pre_action(
 }
 
 //
-// Before a subcommand is parsed, when `--env` is given, sets `PORT` to 80 as if read from the
-// environment file, so the subcommand's `--port` option picks it up.
+// Before a subcommand is parsed, when `--env` is given, sets the value of `PORT` to 80 as if read
+// from the environment file, so the subcommand's `--port` option picks it up.
 //
 pub fn env_pre_subcommand(
     gpa: std.mem.Allocator,
@@ -209,14 +200,21 @@ pub fn env_pre_subcommand(
 ) anyerror!void {
     _ = gpa;
     _ = io;
+    _ = context;
     assert(subcommand.parent == this_command);
-    const records: *HookRecords = @ptrCast(@alignCast(context.?));
     const env_file = this_command.get_option_value("env") orelse {
         return;
     };
     const writer = this_command.output.out.?;
     try writer.print("Reading {s}...\n", .{env_file.string});
-    try records.environ_map.put("PORT", "80");
+    for (subcommand.options.items) |each_option| {
+        const env_var = each_option.env_var orelse {
+            continue;
+        };
+        if (std.mem.eql(u8, env_var, "PORT")) {
+            each_option.env_value = "80";
+        }
+    }
     try writer.print("About to call subcommand: {s}\n", .{subcommand.get_name()});
     try writer.flush();
 }

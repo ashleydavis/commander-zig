@@ -51,6 +51,7 @@
 
 const std = @import("std");
 const commander = @import("commander");
+const output_color = @import("output_color.zig");
 
 const assert = std.debug.assert;
 
@@ -72,13 +73,13 @@ pub fn main(init: std.process.Init) !void {
     defer program.deinit(gpa);
 
     //
-    // With what `read_terminal_output` finds and the environment, the default colour functions
-    // answer for the real outputs and the colour environment variables, as commander.js does.
+    // With what `read_terminal_output` finds and the colour the environment gives, help shows
+    // colour as commander.js decides it for the real outputs.
     //
     program.output = .{
         .out = &stdout_writer.interface,
         .err = &stderr_writer.interface,
-        .environ_map = init.environ_map,
+        .color = output_color.output_color(init.environ_map),
     };
     try commander.read_terminal_output(init.io, &program.output);
 
@@ -87,7 +88,11 @@ pub fn main(init: std.process.Init) !void {
     // `styleText` in the commander.js example checks stdout. Codes removed after the layout would
     // leave the spaces they held, such as the space at the end of a wrapped description.
     //
-    var stdout_has_colors = try commander.default_get_out_has_colors(null, &program.output);
+    var stdout_has_colors = switch (program.output.color) {
+        .never => false,
+        .always => true,
+        .when_terminal => program.output.out_is_terminal,
+    };
     _ = program.configure_help(.{
         .context = &stdout_has_colors,
         .style_title = style_bold,
@@ -119,9 +124,7 @@ pub fn main(init: std.process.Init) !void {
         .argument(gpa, "<files...>", "files to queue for printing", .{})
         .option(gpa, "--double-sided", "print on both sides", .{});
 
-    _ = try program.parse(gpa, init.io, argv, .{
-        .environ_map = init.environ_map,
-    });
+    _ = try program.parse(gpa, init.io, argv, .{});
 }
 
 //
