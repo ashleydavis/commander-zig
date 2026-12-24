@@ -118,13 +118,6 @@ fn start_with_boolean_port(unused: void) anyerror!void {
     var output: std.Io.Writer.Allocating = .init(gpa);
     defer output.deinit();
 
-    var environ_map: std.process.Environ.Map = .init(gpa);
-    defer environ_map.deinit();
-
-    var state: hook.HookState = .{
-        .io = testing.io,
-        .environ_map = &environ_map,
-    };
     var command: commander.Command = .{
         ._name = "start",
     };
@@ -141,7 +134,7 @@ fn start_with_boolean_port(unused: void) anyerror!void {
         .boolean = true,
     });
     try command.check_definition();
-    try hook.start_action(gpa, &state, &command);
+    try hook.start_action(gpa, testing.io, &command);
 }
 
 //

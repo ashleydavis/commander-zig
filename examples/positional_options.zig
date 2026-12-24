@@ -53,11 +53,9 @@ pub fn main(init: std.process.Init) !void {
                 .integer = 80,
             },
         })
-        .action(.{
-            .action_fn = upload_action,
-        });
+        .action(upload_action);
 
-    _ = try program.parse(gpa, argv, .{});
+    _ = try program.parse(gpa, init.io, argv, .{});
 }
 
 //
@@ -66,11 +64,11 @@ pub fn main(init: std.process.Init) !void {
 //
 pub fn upload_action(
     gpa: std.mem.Allocator,
-    context: ?*anyopaque,
+    io: std.Io,
     command: *commander.Command,
 ) anyerror!void {
     _ = gpa;
-    assert(context == null);
+    _ = io;
     assert(command.processed_args.items.len == 1);
 
     const program = command.parent.?;

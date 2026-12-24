@@ -71,15 +71,11 @@ pub fn main(init: std.process.Init) !void {
 
     _ = program.command(gpa, "print", .{})
         .option(gpa, "--a4", "Use A4 sized paper", .{})
-        .action(.{
-            .action_fn = print_options_action,
-        });
+        .action(print_options_action);
 
     _ = program.command(gpa, "serve", .{})
         .option(gpa, "-p, --port <number>", "port number for server", .{})
-        .action(.{
-            .action_fn = print_options_action,
-        });
+        .action(print_options_action);
 
     //
     // Options added after the subcommands are made come after their own options in help, unless
@@ -89,7 +85,7 @@ pub fn main(init: std.process.Init) !void {
         _ = subcommand.option(gpa, "-d, --debug", "", .{});
     }
 
-    _ = try program.parse(gpa, argv, .{});
+    _ = try program.parse(gpa, init.io, argv, .{});
 }
 
 //
@@ -119,11 +115,11 @@ pub fn create_command_with_verbose(
 //
 pub fn print_options_action(
     gpa: std.mem.Allocator,
-    context: ?*anyopaque,
+    io: std.Io,
     command: *commander.Command,
 ) anyerror!void {
     _ = gpa;
-    assert(context == null);
+    _ = io;
     assert(command.processed_args.items.len == 0);
 
     const writer = command.output.out.?;

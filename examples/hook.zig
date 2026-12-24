@@ -29,15 +29,9 @@ const commander = @import("commander");
 const assert = std.debug.assert;
 
 //
-// What the hooks and the action of this program read and change. It is passed as their context,
-// because hooks and actions get only the commands involved.
+// What the hooks of this program read and record. The hooks get it as their context.
 //
-pub const HookState = struct {
-    //
-    // The I/O implementation, for reading the clock and for sleeping.
-    //
-    io: std.Io,
-
+pub const HookRecords = struct {
     //
     // The process environment. The `--env` hook sets `PORT` in it before `start` is parsed, and
     // the parse reads `PORT` from it, so the change reaches the `--port` option.
@@ -64,8 +58,7 @@ pub fn main(init: std.process.Init) !void {
     var stderr_buffer: [4096]u8 = undefined;
     var stderr_writer = std.Io.File.stderr().writer(init.io, &stderr_buffer);
 
-    var state: HookState = .{
-        .io = init.io,
+    var records: HookRecords = .{
         .environ_map = init.environ_map,
     };
 
@@ -80,11 +73,11 @@ pub fn main(init: std.process.Init) !void {
     _ = program
         .option(gpa, "--profile", "show how long command takes", .{})
         .hook(gpa, .pre_action, .{
-            .context = &state,
+            .context = &records,
             .hook_fn = profile_pre_action,
         })
         .hook(gpa, .post_action, .{
-            .context = &state,
+            .context = &records,
             .hook_fn = profile_post_action,
         });
 
@@ -97,7 +90,7 @@ pub fn main(init: std.process.Init) !void {
     _ = program
         .option(gpa, "--env <filename>", "specify environment file", .{})
         .hook(gpa, .pre_subcommand, .{
-            .context = &state,
+            .context = &records,
             .hook_fn = env_pre_subcommand,
         });
 
@@ -114,12 +107,9 @@ pub fn main(init: std.process.Init) !void {
             },
             .env = "PORT",
         })
-        .action(.{
-            .context = &state,
-            .action_fn = start_action,
-        });
+        .action(start_action);
 
-    _ = try program.parse(gpa, argv, .{
+    _ = try program.parse(gpa, init.io, argv, .{
         .environ_map = init.environ_map,
     });
 }
@@ -130,6 +120,7 @@ pub fn main(init: std.process.Init) !void {
 //
 pub fn profile_pre_action(
     gpa: std.mem.Allocator,
+    io: std.Io,
     context: ?*anyopaque,
     this_command: *commander.Command,
     action_command: *commander.Command,
@@ -137,9 +128,9 @@ pub fn profile_pre_action(
     _ = gpa;
     assert(this_command.parent == null);
     assert(action_command.parent == this_command);
-    const state: *HookState = @ptrCast(@alignCast(context.?));
+    const records: *HookRecords = @ptrCast(@alignCast(context.?));
     if (this_command.get_option_value("profile") != null) {
-        state.profile_start = std.Io.Timestamp.now(state.io, .awake);
+        records.profile_start = std.Io.Timestamp.now(io, .awake);
     }
 }
 
@@ -149,6 +140,7 @@ pub fn profile_pre_action(
 //
 pub fn profile_post_action(
     gpa: std.mem.Allocator,
+    io: std.Io,
     context: ?*anyopaque,
     this_command: *commander.Command,
     action_command: *commander.Command,
@@ -156,12 +148,12 @@ pub fn profile_post_action(
     _ = gpa;
     assert(this_command.parent == null);
     assert(action_command.parent == this_command);
-    const state: *HookState = @ptrCast(@alignCast(context.?));
+    const records: *HookRecords = @ptrCast(@alignCast(context.?));
     if (this_command.get_option_value("profile") == null) {
         return;
     }
-    const start = state.profile_start.?;
-    const duration = start.untilNow(state.io, .awake);
+    const start = records.profile_start.?;
+    const duration = start.untilNow(io, .awake);
     const nanoseconds: f64 = @floatFromInt(duration.toNanoseconds());
     const milliseconds = nanoseconds / std.time.ns_per_ms;
     const writer = this_command.output.out.?;
@@ -178,11 +170,13 @@ pub fn profile_post_action(
 //
 pub fn trace_pre_action(
     gpa: std.mem.Allocator,
+    io: std.Io,
     context: ?*anyopaque,
     this_command: *commander.Command,
     action_command: *commander.Command,
 ) anyerror!void {
     _ = gpa;
+    _ = io;
     assert(context == null);
     assert(action_command.parent == this_command);
     if (this_command.get_option_value("trace") == null) {
@@ -208,19 +202,21 @@ pub fn trace_pre_action(
 //
 pub fn env_pre_subcommand(
     gpa: std.mem.Allocator,
+    io: std.Io,
     context: ?*anyopaque,
     this_command: *commander.Command,
     subcommand: *commander.Command,
 ) anyerror!void {
     _ = gpa;
+    _ = io;
     assert(subcommand.parent == this_command);
-    const state: *HookState = @ptrCast(@alignCast(context.?));
+    const records: *HookRecords = @ptrCast(@alignCast(context.?));
     const env_file = this_command.get_option_value("env") orelse {
         return;
     };
     const writer = this_command.output.out.?;
     try writer.print("Reading {s}...\n", .{env_file.string});
-    try state.environ_map.put("PORT", "80");
+    try records.environ_map.put("PORT", "80");
     try writer.print("About to call subcommand: {s}\n", .{subcommand.get_name()});
     try writer.flush();
 }
@@ -232,15 +228,14 @@ pub fn env_pre_subcommand(
 //
 pub fn start_action(
     gpa: std.mem.Allocator,
-    context: ?*anyopaque,
+    io: std.Io,
     command: *commander.Command,
 ) anyerror!void {
     _ = gpa;
     assert(command.processed_args.items.len == 1);
-    const state: *HookState = @ptrCast(@alignCast(context.?));
     if (command.get_option_value("delay")) |delay| {
         const seconds = std.fmt.parseInt(i64, delay.string, 10) catch 0;
-        try state.io.sleep(std.Io.Duration.fromSeconds(seconds), .awake);
+        try io.sleep(std.Io.Duration.fromSeconds(seconds), .awake);
     }
     const script = command.processed_args.items[0].?.string;
     const writer = command.output.out.?;

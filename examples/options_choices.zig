@@ -66,7 +66,7 @@ pub fn main(init: std.process.Init) !void {
             },
         });
 
-    _ = try program.parse(gpa, argv, .{});
+    _ = try program.parse(gpa, init.io, argv, .{});
 
     var drink: []const u8 = "none";
     if (program.get_option_value("drink")) |drink_value| {

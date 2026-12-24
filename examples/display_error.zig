@@ -48,11 +48,9 @@ pub fn main(init: std.process.Init) !void {
             "report a failure with exit code 2 after checking the password",
             .{},
         )
-        .action(.{
-            .action_fn = check_password_action,
-        });
+        .action(check_password_action);
 
-    _ = try program.parse(gpa, argv, .{});
+    _ = try program.parse(gpa, init.io, argv, .{});
 }
 
 //
@@ -61,11 +59,11 @@ pub fn main(init: std.process.Init) !void {
 //
 pub fn check_password_action(
     gpa: std.mem.Allocator,
-    context: ?*anyopaque,
+    io: std.Io,
     command: *commander.Command,
 ) anyerror!void {
+    _ = io;
     assert(command.processed_args.items.len == 1);
-    _ = context;
 
     const password = command.processed_args.items[0].?.string;
     if (password.len <= 4) {

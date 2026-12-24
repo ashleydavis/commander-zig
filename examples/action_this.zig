@@ -41,11 +41,9 @@ pub fn main(init: std.process.Init) !void {
                 .string = "80",
             },
         })
-        .action(.{
-            .action_fn = serve_action,
-        });
+        .action(serve_action);
 
-    _ = try program.parse(gpa, argv, .{});
+    _ = try program.parse(gpa, init.io, argv, .{});
 }
 
 //
@@ -54,11 +52,11 @@ pub fn main(init: std.process.Init) !void {
 //
 pub fn serve_action(
     gpa: std.mem.Allocator,
-    context: ?*anyopaque,
+    io: std.Io,
     command: *commander.Command,
 ) anyerror!void {
     _ = gpa;
-    assert(context == null);
+    _ = io;
     assert(command.args.items.len >= 1);
 
     const port = command.get_option_value("port").?.string;

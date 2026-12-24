@@ -64,9 +64,7 @@ pub fn main(init: std.process.Init) !void {
             .conflicts = &.{"creditCard"},
         })
         .option(gpa, "--credit-card", "", .{})
-        .action(.{
-            .action_fn = pay_action,
-        });
+        .action(pay_action);
 
     _ = program.command(gpa, "source", .{})
         .option(gpa, "-p, --port <number>", "port number for server", .{
@@ -78,9 +76,7 @@ pub fn main(init: std.process.Init) !void {
         .option(gpa, "--interactive", "prompt for user input instead of listening to a port", .{
             .conflicts = &.{"port"},
         })
-        .action(.{
-            .action_fn = source_action,
-        });
+        .action(source_action);
 
     //
     // `--no-colour` shares the attribute name `colour` with `--colour`, so conflicting with
@@ -95,11 +91,9 @@ pub fn main(init: std.process.Init) !void {
         })
         .option(gpa, "--colour <shade>", "use a single solid colour", .{})
         .option(gpa, "--no-colour", "leave surface natural", .{})
-        .action(.{
-            .action_fn = paint_action,
-        });
+        .action(paint_action);
 
-    _ = try program.parse(gpa, argv, .{
+    _ = try program.parse(gpa, init.io, argv, .{
         .environ_map = init.environ_map,
     });
 }
@@ -109,11 +103,11 @@ pub fn main(init: std.process.Init) !void {
 //
 pub fn pay_action(
     gpa: std.mem.Allocator,
-    context: ?*anyopaque,
+    io: std.Io,
     command: *commander.Command,
 ) anyerror!void {
     _ = gpa;
-    assert(context == null);
+    _ = io;
     assert(command.processed_args.items.len == 0);
 
     const writer = command.output.out.?;
@@ -134,11 +128,11 @@ pub fn pay_action(
 //
 pub fn source_action(
     gpa: std.mem.Allocator,
-    context: ?*anyopaque,
+    io: std.Io,
     command: *commander.Command,
 ) anyerror!void {
     _ = gpa;
-    assert(context == null);
+    _ = io;
     assert(command.processed_args.items.len == 0);
 
     const writer = command.output.out.?;
@@ -165,11 +159,11 @@ pub fn source_action(
 //
 pub fn paint_action(
     gpa: std.mem.Allocator,
-    context: ?*anyopaque,
+    io: std.Io,
     command: *commander.Command,
 ) anyerror!void {
     _ = gpa;
-    assert(context == null);
+    _ = io;
     assert(command.processed_args.items.len == 0);
 
     var colour: []const u8 = "not specified";

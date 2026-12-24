@@ -83,9 +83,7 @@ pub fn main(init: std.process.Init) !void {
                 .string = "normal",
             },
         })
-        .action(.{
-            .action_fn = setup_action,
-        });
+        .action(setup_action);
 
     _ = program.command(gpa, "exec <script>", .{})
         .alias(gpa, "ex")
@@ -95,14 +93,12 @@ pub fn main(init: std.process.Init) !void {
                 .string = "fast",
             },
         })
-        .action(.{
-            .action_fn = exec_action,
-        })
+        .action(exec_action)
         .add_help_text(gpa, .after, .{
             .text = "\nExamples:\n  $ deploy exec sequential\n  $ deploy exec async",
         });
 
-    _ = try program.parse(gpa, argv, .{});
+    _ = try program.parse(gpa, init.io, argv, .{});
 }
 
 //
@@ -111,11 +107,11 @@ pub fn main(init: std.process.Init) !void {
 //
 pub fn setup_action(
     gpa: std.mem.Allocator,
-    context: ?*anyopaque,
+    io: std.Io,
     command: *commander.Command,
 ) anyerror!void {
     _ = gpa;
-    assert(context == null);
+    _ = io;
     assert(command.processed_args.items.len == 1);
 
     var env: []const u8 = "all";
@@ -136,11 +132,11 @@ pub fn setup_action(
 //
 pub fn exec_action(
     gpa: std.mem.Allocator,
-    context: ?*anyopaque,
+    io: std.Io,
     command: *commander.Command,
 ) anyerror!void {
     _ = gpa;
-    assert(context == null);
+    _ = io;
     assert(command.processed_args.items.len == 1);
 
     const script = command.processed_args.items[0].?.string;

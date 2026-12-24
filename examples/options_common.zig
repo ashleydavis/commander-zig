@@ -46,7 +46,7 @@ pub fn main(init: std.process.Init) !void {
         .option(gpa, "-s, --small", "small pizza size", .{})
         .option(gpa, "-p, --pizza-type <type>", "flavour of pizza", .{});
 
-    _ = try program.parse(gpa, argv, .{});
+    _ = try program.parse(gpa, init.io, argv, .{});
 
     const stdout = &stdout_writer.interface;
     if (program.get_option_value("debug") != null) {

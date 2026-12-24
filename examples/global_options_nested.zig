@@ -64,11 +64,9 @@ pub fn main(init: std.process.Init) !void {
 
     _ = program.command(gpa, "sub", .{})
         .option(gpa, "-l, --local", "", .{})
-        .action(.{
-            .action_fn = print_option_values_action,
-        });
+        .action(print_option_values_action);
 
-    _ = try program.parse(gpa, argv, .{});
+    _ = try program.parse(gpa, init.io, argv, .{});
 }
 
 //
@@ -77,12 +75,12 @@ pub fn main(init: std.process.Init) !void {
 //
 pub fn print_option_values_action(
     gpa: std.mem.Allocator,
-    context: ?*anyopaque,
+    io: std.Io,
     command: *commander.Command,
 ) anyerror!void {
+    _ = io;
     assert(command.parent != null);
     assert(command.processed_args.items.len == 0);
-    _ = context;
 
     var with_globals = try command.opts_with_globals(gpa);
     defer with_globals.deinit(gpa);

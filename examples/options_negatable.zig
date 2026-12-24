@@ -49,7 +49,7 @@ pub fn main(init: std.process.Init) !void {
         })
         .option(gpa, "--no-cheese", "plain with no cheese", .{});
 
-    _ = try program.parse(gpa, argv, .{});
+    _ = try program.parse(gpa, init.io, argv, .{});
 
     //
     // `--no-sauce` alone makes `sauce` true by default; the default of `--cheese` makes `cheese`

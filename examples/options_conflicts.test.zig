@@ -255,7 +255,7 @@ fn run_action_with_option(
     };
     _ = command.set_option_value(gpa, key, value);
     try command.check_definition();
-    try action_fn(gpa, null, &command);
+    try action_fn(gpa, testing.io, &command);
 }
 
 //

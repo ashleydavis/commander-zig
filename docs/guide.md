@@ -83,7 +83,7 @@ pub fn main(init: std.process.Init) !void {
 
     // ...declare options, arguments and subcommands...
 
-    _ = try program.parse(gpa, argv, .{});
+    _ = try program.parse(gpa, init.io, argv, .{});
 }
 ```
 
@@ -154,7 +154,7 @@ _ = program
     .option(gpa, "-s, --small", "small pizza size", .{})
     .option(gpa, "-p, --pizza-type <type>", "flavour of pizza", .{});
 
-_ = try program.parse(gpa, argv, .{});
+_ = try program.parse(gpa, init.io, argv, .{});
 
 const stdout = &stdout_writer.interface;
 if (program.get_option_value("debug") != null) {
@@ -192,7 +192,7 @@ For example, `-d -s -p cheese` may be written as `-ds -p cheese` or even `-dsp c
 Options with an expected option-argument are greedy and will consume the following argument whatever the value.
 So `--id -xyz` reads `-xyz` as the option-argument.
 
-`program.parse(gpa, argv, .{})` processes the arguments, leaving any args not consumed by the program options in `program.args.items`. The argument list comes from `init.minimal.args`, as in [Declaring _program_ variable](#declaring-program-variable).
+`program.parse(gpa, init.io, argv, .{})` processes the arguments, leaving any args not consumed by the program options in `program.args.items`. The argument list comes from `init.minimal.args`, as in [Declaring _program_ variable](#declaring-program-variable).
 
 ### Default option value
 
@@ -207,7 +207,7 @@ _ = program.option(gpa, "-c, --cheese <type>", "add the specified type of cheese
     },
 });
 
-_ = try program.parse(gpa, argv, .{});
+_ = try program.parse(gpa, init.io, argv, .{});
 
 const cheese = program.get_option_value("cheese").?;
 try stdout.print("cheese: {s}\n", .{cheese.string});
@@ -236,7 +236,7 @@ _ = try program
         },
     })
     .option(gpa, "--no-cheese", "plain with no cheese", .{})
-    .parse(gpa, argv, .{});
+    .parse(gpa, init.io, argv, .{});
 
 const sauce = program.get_option_value("sauce").?;
 const cheese = program.get_option_value("cheese").?;
@@ -271,7 +271,7 @@ Example file: [options_boolean_or_value.zig](../examples/options_boolean_or_valu
 ```zig
 _ = program.option(gpa, "-c, --cheese [type]", "Add cheese with optional type", .{});
 
-_ = try program.parse(gpa, argv, .{});
+_ = try program.parse(gpa, init.io, argv, .{});
 
 if (program.get_option_value("cheese")) |cheese| {
     switch (cheese) {
@@ -309,7 +309,7 @@ Example file: [options_required.zig](../examples/options_required.zig)
 ```zig
 _ = program.required_option(gpa, "-c, --cheese <type>", "pizza must have cheese", .{});
 
-_ = try program.parse(gpa, argv, .{});
+_ = try program.parse(gpa, init.io, argv, .{});
 ```
 
 ```console
@@ -332,7 +332,7 @@ _ = program
     .option(gpa, "-l, --letter [letters...]", "specify letters", .{})
     .argument(gpa, "[operand]", "", .{});
 
-_ = try program.parse(gpa, argv, .{});
+_ = try program.parse(gpa, init.io, argv, .{});
 
 try stdout.writeAll("Options:  ");
 try write_js_options(stdout, program.opts());
@@ -451,7 +451,7 @@ error: option '--disable-server' cannot be used with option '-p, --port <number>
 An option reads its environment variable only when the program passes the environment to `parse`:
 
 ```zig
-_ = try program.parse(gpa, argv, .{
+_ = try program.parse(gpa, init.io, argv, .{
     .environ_map = init.environ_map,
 });
 ```
@@ -551,7 +551,7 @@ _ = program
         },
     });
 
-_ = try program.parse(gpa, argv, .{});
+_ = try program.parse(gpa, init.io, argv, .{});
 
 if (program.get_option_value("float")) |float| {
     try stdout.writeAll("float: ");
@@ -616,9 +616,7 @@ For example:
 _ = program
     .command(gpa, "clone <source> [destination]", .{})
     .description("clone a repository into a newly created directory")
-    .action(.{
-        .action_fn = clone_action,
-    });
+    .action(clone_action);
 
 // Command prepared separately with `commander.Command.create`.
 // Returns the program for adding more commands.
@@ -659,17 +657,15 @@ _ = program
             .string = "no password given",
         },
     })
-    .action(.{
-        .action_fn = login_action,
-    });
+    .action(login_action);
 
 fn login_action(
     gpa: std.mem.Allocator,
-    context: ?*anyopaque,
+    io: std.Io,
     command: *commander.Command,
 ) anyerror!void {
     _ = gpa;
-    _ = context;
+    _ = io;
     const username = command.processed_args.items[0].?.string;
     const password = command.processed_args.items[1].?.string;
     const writer = command.output.out.?;
@@ -690,17 +686,15 @@ _ = program
     .version(gpa, "0.1.0", .{})
     .command(gpa, "rmdir", .{})
     .argument(gpa, "<dirs...>", "", .{})
-    .action(.{
-        .action_fn = rmdir_action,
-    });
+    .action(rmdir_action);
 
 fn rmdir_action(
     gpa: std.mem.Allocator,
-    context: ?*anyopaque,
+    io: std.Io,
     command: *commander.Command,
 ) anyerror!void {
     _ = gpa;
-    _ = context;
+    _ = io;
     const dirs = command.processed_args.items[0].?.list;
     const writer = command.output.out.?;
     for (dirs) |dir| {
@@ -758,17 +752,15 @@ _ = program
             .integer = 1000,
         },
     })
-    .action(.{
-        .action_fn = add_action,
-    });
+    .action(add_action);
 
 fn add_action(
     gpa: std.mem.Allocator,
-    context: ?*anyopaque,
+    io: std.Io,
     command: *commander.Command,
 ) anyerror!void {
     _ = gpa;
-    _ = context;
+    _ = io;
     const first = number_of(command.processed_args.items[0].?);
     const second = number_of(command.processed_args.items[1].?);
     const writer = command.output.out.?;
@@ -786,7 +778,7 @@ fn add_action(
 
 ### Action handler
 
-The action handler gets passed the allocator given to `parse`, its context and the command object itself. It reads the command-arguments from `command.processed_args.items` and the parsed options from `command.opts()` or `command.get_option_value`.
+The action handler gets passed the allocator and the I/O given to `parse`, and the command object itself. It reads the command-arguments from `command.processed_args.items` and the parsed options from `command.opts()` or `command.get_option_value`.
 
 Example file: [thank.zig](../examples/thank.zig)
 
@@ -795,17 +787,15 @@ _ = program
     .argument(gpa, "<name>", "", .{})
     .option(gpa, "-t, --title <honorific>", "title to use before name", .{})
     .option(gpa, "-d, --debug", "display some debugging", .{})
-    .action(.{
-        .action_fn = thank_action,
-    });
+    .action(thank_action);
 
 pub fn thank_action(
     gpa: std.mem.Allocator,
-    context: ?*anyopaque,
+    io: std.Io,
     command: *commander.Command,
 ) anyerror!void {
     _ = gpa;
-    _ = context;
+    _ = io;
     if (command.get_option_value("debug") != null) {
         const err_writer = command.output.err.?;
         try err_writer.print("Called {s} with options ", .{command.get_name()});
@@ -837,17 +827,15 @@ _ = program
             .string = "80",
         },
     })
-    .action(.{
-        .action_fn = serve_action,
-    });
+    .action(serve_action);
 
 fn serve_action(
     gpa: std.mem.Allocator,
-    context: ?*anyopaque,
+    io: std.Io,
     command: *commander.Command,
 ) anyerror!void {
     _ = gpa;
-    _ = context;
+    _ = io;
     const writer = command.output.err.?;
     try writer.print("Run script {s} on port {s}\n", .{
         command.args.items[0],
@@ -857,7 +845,28 @@ fn serve_action(
 }
 ```
 
-Zig has no closures, so an action reaches the program's state through the `context` pointer: set `.context` to a pointer to a struct when calling `action`. Cast it back in the handler. An error the action returns stops the parse and is returned from `parse`.
+Zig has no closures and an action takes no context, so an action that needs the program's state reads it from where the program keeps it, such as a global variable that the program sets before calling `parse`.
+
+```zig
+const Counter = struct {
+    count: u32 = 0,
+};
+
+var counter: Counter = .{};
+
+_ = program
+    .command(gpa, "count", .{})
+    .action(count_action);
+
+fn count_action(gpa: std.mem.Allocator, io: std.Io, command: *commander.Command) anyerror!void {
+    _ = gpa;
+    _ = io;
+    _ = command;
+    counter.count += 1;
+}
+```
+
+An error the action returns stops the parse and is returned from `parse`.
 
 commander.js also takes an `async` action handler with `.parseAsync()`, which this port leaves out, because Zig has no promises: an action that does asynchronous work waits for it with `std.Io` before it returns.
 
@@ -884,11 +893,13 @@ _ = program
 
 fn trace(
     gpa: std.mem.Allocator,
+    io: std.Io,
     context: ?*anyopaque,
     this_command: *commander.Command,
     action_command: *commander.Command,
 ) anyerror!void {
     _ = gpa;
+    _ = io;
     _ = context;
     if (this_command.get_option_value("trace") != null) {
         const writer = this_command.output.out.?;
@@ -905,8 +916,8 @@ The supported events are:
 
 | event name | when hook called | callback parameters |
 | :-- | :-- | :-- |
-| `.pre_action`, `.post_action` | before/after action handler for this command and its nested subcommands | `(gpa, context, this_command, action_command)` |
-| `.pre_subcommand` | before parsing direct subcommand | `(gpa, context, this_command, subcommand)` |
+| `.pre_action`, `.post_action` | before/after action handler for this command and its nested subcommands | `(gpa, io, context, this_command, action_command)` |
+| `.pre_subcommand` | before parsing direct subcommand | `(gpa, io, context, this_command, subcommand)` |
 
 For an overview of the life cycle events, see [parsing life cycle and hooks](parsing-and-hooks.md).
 
@@ -1221,9 +1232,9 @@ For example:
 
 ```zig
 // The process's argument list: the first entry is the program path.
-_ = try program.parse(gpa, argv, .{});
+_ = try program.parse(gpa, init.io, argv, .{});
 // Just user supplied arguments, nothing special about the first entry.
-_ = try program.parse(gpa, &.{ "--port", "80" }, .{
+_ = try program.parse(gpa, init.io, &.{ "--port", "80" }, .{
     .from = .user,
 });
 ```
@@ -1355,7 +1366,7 @@ Commander expects the callback to terminate the normal program flow by returning
 ```zig
 _ = program.exit_override(null);
 
-if (program.parse(gpa, argv, .{})) |_| {} else |err| switch (err) {
+if (program.parse(gpa, init.io, argv, .{})) |_| {} else |err| switch (err) {
     error.CommanderError => {
         // custom processing, with the reason in program.exit_error...
     },

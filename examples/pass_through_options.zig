@@ -47,11 +47,9 @@ pub fn main(init: std.process.Init) !void {
         .argument(gpa, "[args...]", "", .{})
         .pass_through_options(gpa, true)
         .option(gpa, "-d, --dry-run", "", .{})
-        .action(.{
-            .action_fn = run_action,
-        });
+        .action(run_action);
 
-    _ = try program.parse(gpa, argv, .{});
+    _ = try program.parse(gpa, init.io, argv, .{});
 }
 
 //
@@ -60,11 +58,11 @@ pub fn main(init: std.process.Init) !void {
 //
 pub fn run_action(
     gpa: std.mem.Allocator,
-    context: ?*anyopaque,
+    io: std.Io,
     command: *commander.Command,
 ) anyerror!void {
     _ = gpa;
-    assert(context == null);
+    _ = io;
     assert(command.processed_args.items.len == 2);
 
     var action_text: []const u8 = "Running";

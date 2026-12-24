@@ -5,6 +5,7 @@
 //
 
 const std = @import("std");
+const builtin = @import("builtin");
 const arg_parser_module = @import("arg_parser.zig");
 const argument_module = @import("argument.zig");
 const commander_error_module = @import("commander_error.zig");
@@ -109,27 +110,16 @@ pub const OptionValueMap = std.StringArrayHashMapUnmanaged(Value);
 pub const OptionSourceMap = std.StringArrayHashMapUnmanaged(?ValueSource);
 
 //
-// The function a command runs when it is the command the user chose, with the context it reads.
-// It reads the command-arguments from `command_value.processed_args` and the options from
-// `command_value.opts()` or `command_value.get_option_value(...)`, and gets the allocator the
-// parse was given, for what it allocates and for calls such as `report_error`. It is the Zig
-// form of `.action()`.
+// The function a command runs when it is the command the user chose. It gets the allocator the
+// parse was given, for what it allocates and for calls such as `report_error`, the I/O the parse
+// was given, and the command.
+// It reads the command-arguments from `command.processed_args` and the options from
+// `command.opts()` or `command.get_option_value`. It is the Zig form of `.action()`.
 //
-pub const Action = struct {
-    //
-    // Data the action reads or fills in, such as the program's state. Null when none is needed.
-    //
-    context: ?*anyopaque = null,
-
-    //
-    // The function to run.
-    //
-    action_fn: *const fn (
-        gpa: Allocator,
-        context: ?*anyopaque,
-        command: *Command,
-    ) anyerror!void,
-};
+// Zig functions are not closures and an action takes no context, so an action that needs the
+// program's state reads it from where the program keeps it, such as a global variable.
+//
+pub const Action = *const fn (gpa: Allocator, io: std.Io, command: *Command) anyerror!void;
 
 //
 // The points in a parse where a hook can run.
@@ -168,6 +158,7 @@ pub const Hook = struct {
     //
     hook_fn: *const fn (
         gpa: Allocator,
+        io: std.Io,
         context: ?*anyopaque,
         this_command: *Command,
         action_command: *Command,
@@ -583,11 +574,29 @@ pub const OutputConfiguration = struct {
     },
 
     //
-    // The I/O the default width and colour functions use to look at the program's standard
-    // output and error output, such as `init.io` in `main`. Null makes them treat both as not a
-    // terminal.
+    // The column count of the program's standard output when it is a terminal, which the default
+    // `get_out_help_width` returns. Null when it is not a terminal. `read_terminal_output` fills
+    // it in.
     //
-    io: ?std.Io = null,
+    out_columns: ?usize = null,
+
+    //
+    // The column count of the program's error output when it is a terminal, which the default
+    // `get_err_help_width` returns. Null when it is not a terminal.
+    //
+    err_columns: ?usize = null,
+
+    //
+    // Whether the program's standard output is a terminal, which the default
+    // `get_out_has_colors` reads.
+    //
+    out_is_terminal: bool = false,
+
+    //
+    // Whether the program's error output is a terminal, which the default `get_err_has_colors`
+    // reads.
+    //
+    err_is_terminal: bool = false,
 
     //
     // The environment the default colour functions read, such as `init.environ_map` in `main`.
@@ -597,45 +606,53 @@ pub const OutputConfiguration = struct {
 };
 
 //
+// Fills in what `output` records about the program's standard output and error output: whether
+// each is a terminal and, when it is, its column count. The default width and colour functions
+// read them, as commander.js reads `process.stdout.columns` and `isTTY`.
+//
+pub fn read_terminal_output(io: std.Io, output: *OutputConfiguration) std.Io.Cancelable!void {
+    output.out_is_terminal = try std.Io.File.stdout().isTty(io);
+    output.err_is_terminal = try std.Io.File.stderr().isTty(io);
+    output.out_columns = try terminal_module.terminal_columns(io, std.Io.File.stdout());
+    output.err_columns = try terminal_module.terminal_columns(io, std.Io.File.stderr());
+}
+
+//
 // Returns the column count of the program's standard output when it is a terminal, otherwise
-// null. It is the commander.js default `getOutHelpWidth`. It uses `output.io`, and returns null
-// when that is null.
+// null, from `output.out_columns`. It is the commander.js default `getOutHelpWidth`.
 //
 pub fn default_get_out_help_width(
     context: ?*anyopaque,
     output: *const OutputConfiguration,
 ) anyerror!?usize {
     _ = context;
-    const io = output.io orelse return null;
-    return terminal_module.terminal_columns(io, std.Io.File.stdout());
+    return output.out_columns;
 }
 
 //
-// Returns the column count of the program's error output when it is a terminal, otherwise null.
-// It is the commander.js default `getErrHelpWidth`. It uses `output.io`, and returns null when
-// that is null.
+// Returns the column count of the program's error output when it is a terminal, otherwise null,
+// from `output.err_columns`. It is the commander.js default `getErrHelpWidth`.
 //
 pub fn default_get_err_help_width(
     context: ?*anyopaque,
     output: *const OutputConfiguration,
 ) anyerror!?usize {
     _ = context;
-    const io = output.io orelse return null;
-    return terminal_module.terminal_columns(io, std.Io.File.stderr());
+    return output.err_columns;
 }
 
 //
 // Returns whether the program's standard output shows colour: what the colour environment
 // variables force (see `use_color`), otherwise whether it is a terminal with colour (see
-// `terminal.file_has_colors`). It is the commander.js default `getOutHasColors`. It reads
-// `output.environ_map` and uses `output.io`; with no I/O the output is taken not to be a terminal.
+// `terminal.has_colors`). It is the commander.js default `getOutHasColors`. It reads
+// `output.environ_map` and `output.out_is_terminal`.
 //
 pub fn default_get_out_has_colors(
     context: ?*anyopaque,
     output: *const OutputConfiguration,
 ) anyerror!bool {
     _ = context;
-    return output_has_colors(output, std.Io.File.stdout());
+    return output_has_colors(output, output.out_is_terminal);
 }
 
 //
@@ -647,25 +664,24 @@ pub fn default_get_err_has_colors(
     output: *const OutputConfiguration,
 ) anyerror!bool {
     _ = context;
-    return output_has_colors(output, std.Io.File.stderr());
+    return output_has_colors(output, output.err_is_terminal);
 }
 
 //
-// Returns whether `file` shows colour, for the default colour functions: commander.js
-// `useColor() ?? (stream.isTTY && stream.hasColors())`, reading `output.environ_map` and using
-// `output.io`.
+// Returns whether an output shows colour, for the default colour functions: commander.js
+// `useColor() ?? (stream.isTTY && stream.hasColors())`, reading `output.environ_map`, with
+// `is_terminal` saying whether the output is a terminal.
 //
-pub fn output_has_colors(
-    output: *const OutputConfiguration,
-    file: std.Io.File,
-) std.Io.Cancelable!bool {
+pub fn output_has_colors(output: *const OutputConfiguration, is_terminal: bool) bool {
     if (output.environ_map) |environ_map| {
         if (use_color_module.use_color(environ_map)) |is_color_forced| {
             return is_color_forced;
         }
     }
-    const io = output.io orelse return false;
-    return terminal_module.file_has_colors(io, file, output.environ_map);
+    if (!is_terminal) {
+        return false;
+    }
+    return terminal_module.has_colors(output.environ_map, builtin.os.tag);
 }
 
 //
@@ -2199,7 +2215,7 @@ pub const Command = struct {
         } else {
             if (command_value.commands.items.len > 0) {
                 if (command_value.action_handler == null) {
-                    has_help_command = command_value.__find_command("help") == null;
+                    has_help_command = command_value.find_command("help") == null;
                 }
             }
         }
@@ -2238,11 +2254,11 @@ pub const Command = struct {
     // Sets the function run when this command is chosen and returns this command, as
     // commander.js `.action()` does.
     //
-    pub fn action(command_value: *Command, handler: Action) *Command {
+    pub fn action(command_value: *Command, action_fn: Action) *Command {
         if (command_value.first_error != null) {
             return command_value;
         }
-        command_value.action_handler = handler;
+        command_value.action_handler = action_fn;
         assert(command_value.action_handler != null);
         return command_value;
     }
@@ -2724,11 +2740,11 @@ pub const Command = struct {
     ) DefinitionError!void {
         var matching_option: ?*Option = null;
         if (new_option.short) |short| {
-            matching_option = command_value.__find_option(short);
+            matching_option = command_value.find_option(short);
         }
         var matching_flag = new_option.short;
         if (new_option.long) |long| {
-            if (command_value.__find_option(long)) |long_match| {
+            if (command_value.find_option(long)) |long_match| {
                 matching_flag = long;
                 if (matching_option == null) {
                     matching_option = long_match;
@@ -2769,10 +2785,10 @@ pub const Command = struct {
         gpa: Allocator,
         subcommand: *Command,
     ) DefinitionError!void {
-        var existing = command_value.__find_command(subcommand._name);
+        var existing = command_value.find_command(subcommand._name);
         for (subcommand._aliases.items) |alias_name| {
             if (existing == null) {
-                existing = command_value.__find_command(alias_name);
+                existing = command_value.find_command(alias_name);
             }
         }
         if (existing) |existing_command| {
@@ -2946,7 +2962,7 @@ pub const Command = struct {
             );
         }
         if (command_value.parent) |parent_command| {
-            if (parent_command.__find_command(alias_name)) |matching| {
+            if (parent_command.find_command(alias_name)) |matching| {
                 const existing_names = try known_names(gpa, matching);
                 defer gpa.free(existing_names);
 
@@ -3624,11 +3640,12 @@ pub const Command = struct {
     // output and ends the process with the exit code, unless `exit_override` was used: then
     // `exit_error` holds the exit code and message and the exit callback runs, which by default
     // makes the parse return `error.CommanderError`. Errors from actions and hooks are returned
-    // as they are.
+    // as they are. `io` is passed on to the actions and hooks that run.
     //
     pub fn parse(
         command_value: *Command,
         gpa: Allocator,
+        io: std.Io,
         argv: []const [:0]const u8,
         options: ParseOptions,
     ) anyerror!*Command {
@@ -3642,7 +3659,7 @@ pub const Command = struct {
         const context: ParseContext = .{
             .environ_map = options.environ_map,
         };
-        try command_value.__parse_command(gpa, context, &.{}, user_args);
+        try command_value.__parse_command(gpa, io, context, &.{}, user_args);
         return command_value;
     }
 
@@ -3699,7 +3716,7 @@ pub const Command = struct {
                 const positive_flag = try std.fmt.allocPrint(gpa, "--{s}", .{long["--no-".len..]});
                 defer gpa.free(positive_flag);
 
-                if (command_value.__find_option(positive_flag) == null) {
+                if (command_value.find_option(positive_flag) == null) {
                     try command_value.__set_option_value_fallible(
                         gpa,
                         each_option.attribute_name,
@@ -3804,6 +3821,7 @@ pub const Command = struct {
     pub fn __parse_command(
         command_value: *Command,
         gpa: Allocator,
+        io: std.Io,
         context: ParseContext,
         operands_before: []const []const u8,
         unknown_args: []const []const u8,
@@ -3825,9 +3843,10 @@ pub const Command = struct {
         try command_value.args.appendSlice(gpa, unknown);
 
         if (operands.items.len > 0) {
-            if (command_value.__find_command(operands.items[0]) != null) {
+            if (command_value.find_command(operands.items[0]) != null) {
                 return command_value.__dispatch_subcommand(
                     gpa,
+                    io,
                     context,
                     operands.items[0],
                     operands.items[1..],
@@ -3840,7 +3859,7 @@ pub const Command = struct {
                     if (operands.items.len > 1) {
                         subcommand_name = operands.items[1];
                     }
-                    return command_value.__dispatch_help_command(gpa, context, subcommand_name);
+                    return command_value.__dispatch_help_command(gpa, io, context, subcommand_name);
                 }
             }
         }
@@ -3848,6 +3867,7 @@ pub const Command = struct {
             try command_value.__output_help_if_requested(gpa, unknown);
             return command_value.__dispatch_subcommand(
                 gpa,
+                io,
                 context,
                 default_name,
                 operands.items,
@@ -3880,12 +3900,12 @@ pub const Command = struct {
         if (command_value.action_handler) |handler| {
             try command_value.__check_for_unknown_options(gpa, unknown);
             try command_value.__process_arguments(gpa);
-            try command_value.__call_hooks(gpa, .pre_action);
-            try handler.action_fn(gpa, handler.context, command_value);
+            try command_value.__call_hooks(gpa, io, .pre_action);
+            try handler(gpa, io, command_value);
             if (command_value.parent) |parent_command| {
                 _ = try parent_command.emit(gpa, command_event, command_event_args);
             }
-            try command_value.__call_hooks(gpa, .post_action);
+            try command_value.__call_hooks(gpa, io, .post_action);
             return;
         }
         if (command_value.parent) |parent_command| {
@@ -3897,9 +3917,10 @@ pub const Command = struct {
             }
         }
         if (operands.items.len > 0) {
-            if (command_value.__find_command("*") != null) {
+            if (command_value.find_command("*") != null) {
                 return command_value.__dispatch_subcommand(
                     gpa,
+                    io,
                     context,
                     "*",
                     operands.items,
@@ -3951,12 +3972,13 @@ pub const Command = struct {
     pub fn __dispatch_subcommand(
         command_value: *Command,
         gpa: Allocator,
+        io: std.Io,
         context: ParseContext,
         subcommand_name: []const u8,
         operands: []const []const u8,
         unknown: []const []const u8,
     ) anyerror!void {
-        const subcommand = command_value.__find_command(subcommand_name) orelse {
+        const subcommand = command_value.find_command(subcommand_name) orelse {
             return command_value.help(gpa, .{
                 .is_error = true,
             });
@@ -3964,10 +3986,10 @@ pub const Command = struct {
         try subcommand.__prepare_for_parse(gpa);
         for (command_value.hooks.items) |entry| {
             if (entry.event == .pre_subcommand) {
-                try entry.hook.hook_fn(gpa, entry.hook.context, command_value, subcommand);
+                try entry.hook.hook_fn(gpa, io, entry.hook.context, command_value, subcommand);
             }
         }
-        return subcommand.__parse_command(gpa, context, operands, unknown);
+        return subcommand.__parse_command(gpa, io, context, operands, unknown);
     }
 
     //
@@ -3977,13 +3999,14 @@ pub const Command = struct {
     pub fn __dispatch_help_command(
         command_value: *Command,
         gpa: Allocator,
+        io: std.Io,
         context: ParseContext,
         subcommand_name: ?[]const u8,
     ) anyerror!void {
         const help_target_name = subcommand_name orelse {
             return command_value.help(gpa, .{});
         };
-        if (command_value.__find_command(help_target_name)) |subcommand| {
+        if (command_value.find_command(help_target_name)) |subcommand| {
             return subcommand.help(gpa, .{});
         }
         var help_flag: []const u8 = "--help";
@@ -3992,6 +4015,7 @@ pub const Command = struct {
         }
         return command_value.__dispatch_subcommand(
             gpa,
+            io,
             context,
             help_target_name,
             &.{},
@@ -4006,6 +4030,7 @@ pub const Command = struct {
     pub fn __call_hooks(
         command_value: *Command,
         gpa: Allocator,
+        io: std.Io,
         event: HookEvent,
     ) anyerror!void {
         assert(event != .pre_subcommand);
@@ -4019,7 +4044,7 @@ pub const Command = struct {
                 const hooked = chain[index];
                 for (hooked.hooks.items) |entry| {
                     if (entry.event == event) {
-                        try entry.hook.hook_fn(gpa, entry.hook.context, hooked, command_value);
+                        try entry.hook.hook_fn(gpa, io, entry.hook.context, hooked, command_value);
                     }
                 }
             }
@@ -4031,7 +4056,7 @@ pub const Command = struct {
                 hook_index -= 1;
                 const entry = hooked.hooks.items[hook_index];
                 if (entry.event == event) {
-                    try entry.hook.hook_fn(gpa, entry.hook.context, hooked, command_value);
+                    try entry.hook.hook_fn(gpa, io, entry.hook.context, hooked, command_value);
                 }
             }
         }
@@ -4275,7 +4300,7 @@ pub const Command = struct {
             active_variadic_option = null;
 
             if (is_maybe_option(arg)) {
-                if (command_value.__find_option(arg)) |found| {
+                if (command_value.find_option(arg)) |found| {
                     if (found.required) {
                         if (index >= args.len) {
                             return command_value.option_missing_argument(gpa, found);
@@ -4333,7 +4358,7 @@ pub const Command = struct {
 
             if (is_long_option_with_value(arg)) {
                 const equals_index = std.mem.indexOfScalar(u8, arg, '=').?;
-                if (command_value.__find_option(arg[0..equals_index])) |found| {
+                if (command_value.find_option(arg[0..equals_index])) |found| {
                     var takes_value = found.required;
                     if (found.optional) {
                         takes_value = true;
@@ -4362,7 +4387,7 @@ pub const Command = struct {
             if (command_value._enable_positional_options or command_value._pass_through_options) {
                 if (parsed.operands.items.len == 0) {
                     if (parsed.unknown.items.len == 0) {
-                        if (command_value.__find_command(arg) != null) {
+                        if (command_value.find_command(arg) != null) {
                             try parsed.operands.append(gpa, arg);
                             try parsed.unknown.appendSlice(gpa, args[index..]);
                             break;
@@ -4421,7 +4446,7 @@ pub const Command = struct {
         if (flag_length == arg.len) {
             return null;
         }
-        const found = command_value.__find_option(arg[0..flag_length]) orelse {
+        const found = command_value.find_option(arg[0..flag_length]) orelse {
             return null;
         };
         assert(std.mem.eql(u8, found.short.?, arg[0..flag_length]));
@@ -5547,7 +5572,7 @@ pub const Command = struct {
     //
     // Returns the subcommand named `command_name` or with `command_name` as an alias, or null.
     //
-    pub fn __find_command(command_value: *const Command, command_name: []const u8) ?*Command {
+    pub fn find_command(command_value: *const Command, command_name: []const u8) ?*Command {
         if (command_name.len == 0) {
             return null;
         }
@@ -5567,7 +5592,7 @@ pub const Command = struct {
     //
     // Returns the option with `arg` as one of its flags, or null.
     //
-    pub fn __find_option(command_value: *const Command, arg: []const u8) ?*Option {
+    pub fn find_option(command_value: *const Command, arg: []const u8) ?*Option {
         for (command_value.options.items) |each_option| {
             if (each_option.is(arg)) {
                 return each_option;

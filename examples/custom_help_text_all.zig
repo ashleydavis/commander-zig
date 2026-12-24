@@ -93,7 +93,7 @@ pub fn main(init: std.process.Init) !void {
             .text = "\nExamples:\n  awesome extra --help\n  awesome help extra",
         });
 
-    _ = try program.parse(gpa, argv, .{});
+    _ = try program.parse(gpa, init.io, argv, .{});
 }
 
 //

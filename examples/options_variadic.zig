@@ -46,7 +46,7 @@ pub fn main(init: std.process.Init) !void {
         .option(gpa, "-l, --letter [value...]", "specify letters", .{})
         .argument(gpa, "[operand]", "", .{});
 
-    _ = try program.parse(gpa, argv, .{});
+    _ = try program.parse(gpa, init.io, argv, .{});
 
     const stdout = &stdout_writer.interface;
     try stdout.writeAll("Options:  ");

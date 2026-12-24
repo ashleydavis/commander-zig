@@ -44,17 +44,15 @@ _ = program
     .name("cook")
     .argument(gpa, "[technique]", "", .{})
     .option(gpa, "-i, --ingredient [ingredient]", "add cheese or given ingredient", .{})
-    .action(.{
-        .action_fn = cook_action,
-    });
+    .action(cook_action);
 
-_ = try program.parse(gpa, argv, .{});
+_ = try program.parse(gpa, init.io, argv, .{});
 
 // ...
 
-fn cook_action(gpa: std.mem.Allocator, context: ?*anyopaque, command: *commander.Command) anyerror!void {
+fn cook_action(gpa: std.mem.Allocator, io: std.Io, command: *commander.Command) anyerror!void {
     _ = gpa;
-    _ = context;
+    _ = io;
     const writer = command.output.out.?;
     var technique: []const u8 = "(none)";
     if (command.processed_args.items[0]) |value| {
@@ -157,15 +155,12 @@ _ = program
     .name("cook")
     .option(gpa, "-t, --technique <technique>", "cooking technique", .{})
     .option(gpa, "-i, --ingredient [ingredient]", "add cheese or given ingredient", .{})
-    .action(.{
-        .action_fn = cook_action,
-    });
+    .action(cook_action);
 
 // ...
 
-fn cook_action(gpa: std.mem.Allocator, context: ?*anyopaque, command: *commander.Command) anyerror!void {
+fn cook_action(gpa: std.mem.Allocator, command: *commander.Command) anyerror!void {
     _ = gpa;
-    _ = context;
     const writer = command.output.out.?;
     var technique: []const u8 = "(none)";
     if (command.get_option_value("technique")) |value| {
@@ -203,7 +198,7 @@ _ = program
     .option(gpa, "-v, --vegan [count]", "vegan serving(s)", .{})
     .option(gpa, "-l, --halal [count]", "halal serving(s)", .{});
 
-_ = try program.parse(gpa, argv, .{});
+_ = try program.parse(gpa, init.io, argv, .{});
 
 const stdout = &stdout_writer.interface;
 const names = [_][]const u8{ "other", "vegan", "halal" };

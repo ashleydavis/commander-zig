@@ -67,7 +67,7 @@ _ = program.configure_help(.{
 });
 ```
 
-There is built-in support for detecting whether the output has colors, and respecting environment variables for `NO_COLOR`, `FORCE_COLOR`, and `CLICOLOR_FORCE`. The detection looks at the program's standard output and error output through `output.io` and reads the environment from `output.environ_map`, so set both, such as to `init.io` and `init.environ_map` in `main`. The style functions always get called and color is stripped afterwards if needed using the `strip_color` field of the command's `output`.
+There is built-in support for detecting whether the output has colors, and respecting environment variables for `NO_COLOR`, `FORCE_COLOR`, and `CLICOLOR_FORCE`. The detection reads whether the program's standard output and error output are terminals, and their widths, from what `commander.read_terminal_output(io, &program.output)` records, and reads the environment from `output.environ_map`. Call `read_terminal_output` with `init.io`, and set `environ_map` to `init.environ_map`, in `main`. The style functions always get called and color is stripped afterwards if needed using the `strip_color` field of the command's `output`.
 
 This annotated help output shows where the stringify and style functions are used. The first output is for a program with subcommands, and the second output is for a subcommand with arguments.
 

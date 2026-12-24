@@ -151,25 +151,25 @@ pub fn main(init: std.process.Init) !void {
     defer program.deinit(gpa);
 
     //
-    // With the I/O and the environment, the default width and colour functions look at the real
-    // outputs, as commander.js does.
+    // With what `read_terminal_output` finds and the environment, the default width and colour
+    // functions answer for the real outputs, as commander.js does.
     //
     _ = program.configure_output(.{
         .out = &out_writer.interface,
         .err = &err_writer.interface,
-        .io = init.io,
         .environ_map = init.environ_map,
         .output_error = .{
             .write_fn = write_error_in_red,
         },
     });
+    try commander.read_terminal_output(init.io, &program.output);
 
     _ = program
         .version(gpa, "1.2.3", .{})
         .option(gpa, "-c, --compress", "", .{})
         .command(gpa, "sub-command", .{});
 
-    _ = try program.parse(gpa, argv, .{});
+    _ = try program.parse(gpa, init.io, argv, .{});
 }
 
 test {

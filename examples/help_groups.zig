@@ -152,7 +152,7 @@ pub fn main(init: std.process.Init) !void {
             .name_and_args = "help [command]",
         });
 
-    _ = try program.parse(gpa, argv, .{});
+    _ = try program.parse(gpa, init.io, argv, .{});
 }
 
 test {

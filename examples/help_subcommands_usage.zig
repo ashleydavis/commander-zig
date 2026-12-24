@@ -40,15 +40,15 @@ pub fn main(init: std.process.Init) !void {
     defer program.deinit(gpa);
 
     //
-    // With the I/O and the environment, the default width and colour functions look at the real
-    // outputs, as commander.js does.
+    // With what `read_terminal_output` finds and the environment, the default width and colour
+    // functions answer for the real outputs, as commander.js does.
     //
     program.output = .{
         .out = &stdout_writer.interface,
         .err = &stderr_writer.interface,
-        .io = init.io,
         .environ_map = init.environ_map,
     };
+    try commander.read_terminal_output(init.io, &program.output);
     _ = program.configure_help(.{
         .subcommand_term = subcommand_with_usage,
     });
@@ -67,7 +67,7 @@ pub fn main(init: std.process.Init) !void {
         .option(gpa, "--port <PORTNUMBER>", "", .{})
         .description("example command with default simple usage");
 
-    _ = try program.parse(gpa, argv, .{});
+    _ = try program.parse(gpa, init.io, argv, .{});
 }
 
 //

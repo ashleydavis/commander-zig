@@ -69,9 +69,7 @@ pub fn main(init: std.process.Init) !void {
                 .integer = 1000,
             },
         })
-        .action(.{
-            .action_fn = add_action,
-        });
+        .action(add_action);
 
     //
     // The parser of a variadic argument gets the result for the values before it, starting from
@@ -86,11 +84,9 @@ pub fn main(init: std.process.Init) !void {
                 .integer = 0,
             },
         })
-        .action(.{
-            .action_fn = sum_action,
-        });
+        .action(sum_action);
 
-    _ = try program.parse(gpa, argv, .{});
+    _ = try program.parse(gpa, init.io, argv, .{});
 }
 
 //
@@ -151,11 +147,11 @@ pub fn add_to_sum(
 //
 pub fn add_action(
     gpa: std.mem.Allocator,
-    context: ?*anyopaque,
+    io: std.Io,
     command: *commander.Command,
 ) anyerror!void {
     _ = gpa;
-    assert(context == null);
+    _ = io;
     assert(command.processed_args.items.len == 2);
 
     const first = number_of(command.processed_args.items[0].?);
@@ -175,11 +171,11 @@ pub fn add_action(
 //
 pub fn sum_action(
     gpa: std.mem.Allocator,
-    context: ?*anyopaque,
+    io: std.Io,
     command: *commander.Command,
 ) anyerror!void {
     _ = gpa;
-    assert(context == null);
+    _ = io;
     assert(command.processed_args.items.len == 1);
 
     const total = command.processed_args.items[0].?;

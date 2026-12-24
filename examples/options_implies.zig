@@ -82,7 +82,7 @@ pub fn main(init: std.process.Init) !void {
         })
         .option(gpa, "--dairy", "May contain dairy", .{});
 
-    _ = try program.parse(gpa, argv, .{});
+    _ = try program.parse(gpa, init.io, argv, .{});
 
     const stdout = &stdout_writer.interface;
     try write_js_options(stdout, program.opts());

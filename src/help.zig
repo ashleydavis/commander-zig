@@ -653,11 +653,11 @@ pub fn visible_options(
         if (!help_option.hidden) {
             var is_short_taken = false;
             if (help_option.short) |short| {
-                is_short_taken = command.__find_option(short) != null;
+                is_short_taken = command.find_option(short) != null;
             }
             var is_long_taken = false;
             if (help_option.long) |long| {
-                is_long_taken = command.__find_option(long) != null;
+                is_long_taken = command.find_option(long) != null;
             }
             if (!is_short_taken and !is_long_taken) {
                 try visible.items.append(gpa, help_option);

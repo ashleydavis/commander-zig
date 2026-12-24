@@ -46,7 +46,7 @@ pub fn main(init: std.process.Init) !void {
         .option(gpa, "-b, --bar", "enable some bar", .{})
         .option(gpa, "-B, --baz", "enable some baz", .{});
 
-    _ = try program.parse(gpa, argv, .{});
+    _ = try program.parse(gpa, init.io, argv, .{});
 
     if (program.args.items.len == 0) {
         return program.help(gpa, .{});

@@ -36,7 +36,7 @@ pub fn main(init: std.process.Init) !void {
     };
     _ = program.required_option(gpa, "-c, --cheese <type>", "pizza must have cheese", .{});
 
-    _ = try program.parse(gpa, argv, .{});
+    _ = try program.parse(gpa, init.io, argv, .{});
 
     //
     // The parse fails when the required option has no value, so it has one here.

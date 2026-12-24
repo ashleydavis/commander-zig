@@ -43,11 +43,9 @@ pub fn main(init: std.process.Init) !void {
         .argument(gpa, "<name>", "", .{})
         .option(gpa, "-t, --title <honorific>", "title to use before name", .{})
         .option(gpa, "-d, --debug", "display some debugging", .{})
-        .action(.{
-            .action_fn = thank_action,
-        });
+        .action(thank_action);
 
-    _ = try program.parse(gpa, argv, .{});
+    _ = try program.parse(gpa, init.io, argv, .{});
 }
 
 //
@@ -56,11 +54,11 @@ pub fn main(init: std.process.Init) !void {
 //
 pub fn thank_action(
     gpa: std.mem.Allocator,
-    context: ?*anyopaque,
+    io: std.Io,
     command: *commander.Command,
 ) anyerror!void {
     _ = gpa;
-    assert(context == null);
+    _ = io;
     assert(command.processed_args.items.len == 1);
 
     if (command.get_option_value("debug") != null) {

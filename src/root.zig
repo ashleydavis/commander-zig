@@ -43,6 +43,7 @@ pub const HelpWidthGetter = command_module.HelpWidthGetter;
 pub const HasColorsGetter = command_module.HasColorsGetter;
 pub const ColorStripper = command_module.ColorStripper;
 pub const default_output_error = command_module.default_output_error;
+pub const read_terminal_output = command_module.read_terminal_output;
 pub const default_get_out_help_width = command_module.default_get_out_help_width;
 pub const default_get_err_help_width = command_module.default_get_err_help_width;
 pub const default_get_out_has_colors = command_module.default_get_out_has_colors;

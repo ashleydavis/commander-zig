@@ -81,34 +81,38 @@ const CallLog = struct {
     }
 };
 
-fn record_action(
-    gpa: Allocator,
-    context: ?*anyopaque,
-    command: *Command,
-) anyerror!void {
+//
+// Where `record_action` records. A test sets it to its own log before the parse, as an action
+// takes no context.
+//
+var action_log: ?*CallLog = null;
+
+fn record_action(gpa: Allocator, io: std.Io, command: *Command) anyerror!void {
     _ = gpa;
-    const log: *CallLog = @ptrCast(@alignCast(context.?));
-    log.record(command.get_name());
+    _ = io;
+    action_log.?.record(command.get_name());
 }
 
 fn failing_action(
     gpa: Allocator,
-    context: ?*anyopaque,
+    io: std.Io,
     command: *Command,
 ) anyerror!void {
     _ = gpa;
-    _ = context;
+    _ = io;
     _ = command;
     return error.ActionFailed;
 }
 
 fn record_pre_action(
     gpa: Allocator,
+    io: std.Io,
     context: ?*anyopaque,
     this_command: *Command,
     action_command: *Command,
 ) anyerror!void {
     _ = gpa;
+    _ = io;
     const log: *CallLog = @ptrCast(@alignCast(context.?));
     _ = action_command;
     log.record(this_command.get_name());
@@ -116,11 +120,13 @@ fn record_pre_action(
 
 fn record_hook_pair(
     gpa: Allocator,
+    io: std.Io,
     context: ?*anyopaque,
     this_command: *Command,
     action_command: *Command,
 ) anyerror!void {
     _ = gpa;
+    _ = io;
     const log: *CallLog = @ptrCast(@alignCast(context.?));
     log.record(this_command.get_name());
     log.record(action_command.get_name());
@@ -128,11 +134,13 @@ fn record_hook_pair(
 
 fn record_post_action(
     gpa: Allocator,
+    io: std.Io,
     context: ?*anyopaque,
     this_command: *Command,
     action_command: *Command,
 ) anyerror!void {
     _ = gpa;
+    _ = io;
     const log: *CallLog = @ptrCast(@alignCast(context.?));
     _ = action_command;
     if (std.mem.eql(u8, this_command.get_name(), "program")) {
@@ -169,7 +177,7 @@ fn replace_command(gpa: Allocator, command: *Command, fresh: Command) void {
 // Parses `user_args` as the user's arguments.
 //
 fn parse_user(gpa: Allocator, program: *Command, user_args: []const [:0]const u8) anyerror!void {
-    _ = try program.parse(gpa, user_args, .{
+    _ = try program.parse(gpa, testing.io, user_args, .{
         .from = .user,
     });
 }
@@ -599,7 +607,7 @@ test "invalid option value" {
     defer environ_map.deinit();
 
     try environ_map.put("INTEGER", "xyz");
-    try testing.expectError(error.CommanderError, program.parse(gpa, &.{}, .{
+    try testing.expectError(error.CommanderError, program.parse(gpa, testing.io, &.{}, .{
         .from = .user,
         .environ_map = &environ_map,
     }));
@@ -681,7 +689,7 @@ test "options from the environment" {
     try environ_map.put("PORT", "9001");
     try environ_map.put("DEBUG_LEVEL", "verbose");
 
-    _ = try program.parse(gpa, &.{}, .{
+    _ = try program.parse(gpa, testing.io, &.{}, .{
         .from = .user,
         .environ_map = &environ_map,
     });
@@ -692,7 +700,7 @@ test "options from the environment" {
     );
     try expect_boolean(&program, "debug", true);
 
-    _ = try program.parse(gpa, &.{ "--port", "8080" }, .{
+    _ = try program.parse(gpa, testing.io, &.{ "--port", "8080" }, .{
         .from = .user,
         .environ_map = &environ_map,
     });
@@ -703,7 +711,7 @@ test "options from the environment" {
     );
 
     _ = program.set_option_value_with_source(gpa, "debug", .{ .boolean = false }, .cli);
-    _ = try program.parse(gpa, &.{"-d"}, .{
+    _ = try program.parse(gpa, testing.io, &.{"-d"}, .{
         .from = .user,
         .environ_map = &environ_map,
     });
@@ -731,7 +739,7 @@ test "environment replaces configuration" {
     defer environ_map.deinit();
 
     try environ_map.put("PORT", "2");
-    _ = try program.parse(gpa, &.{}, .{
+    _ = try program.parse(gpa, testing.io, &.{}, .{
         .from = .user,
         .environ_map = &environ_map,
     });
@@ -818,7 +826,7 @@ test "conflicting options" {
     defer environ_map.deinit();
 
     try environ_map.put("CREDIT_CARD", "1");
-    try testing.expectError(error.CommanderError, program.parse(gpa, &.{"--cash"}, .{
+    try testing.expectError(error.CommanderError, program.parse(gpa, testing.io, &.{"--cash"}, .{
         .from = .user,
         .environ_map = &environ_map,
     }));
@@ -1143,19 +1151,14 @@ test "excess arguments" {
     );
 
     var log: CallLog = .{};
+    action_log = &log;
     const sub = program.command(gpa, "sub", .{});
-    _ = sub.action(.{
-        .context = &log,
-        .action_fn = record_action,
-    });
+    _ = sub.action(record_action);
     var parent = make_program(&test_output);
     defer parent.deinit(gpa);
 
     const child = parent.command(gpa, "child", .{});
-    _ = child.action(.{
-        .context = &log,
-        .action_fn = record_action,
-    });
+    _ = child.action(record_action);
     try testing.expectError(
         error.CommanderError,
         parse_user(gpa, &parent, &.{ "child", "x", "y" }),
@@ -1186,20 +1189,15 @@ test "subcommands and actions" {
     defer program.deinit(gpa);
 
     var log: CallLog = .{};
+    action_log = &log;
     const clone = program.command(gpa, "clone <source> [destination]", .{});
     _ = clone.description("clone a repository");
-    _ = clone.action(.{
-        .context = &log,
-        .action_fn = record_action,
-    });
+    _ = clone.action(record_action);
     _ = clone.option(gpa, "-d, --depth <n>", "depth", .{});
     _ = clone.alias(gpa, "c");
 
     const status = program.command(gpa, "status", .{});
-    _ = status.action(.{
-        .context = &log,
-        .action_fn = record_action,
-    });
+    _ = status.action(record_action);
 
     try parse_user(gpa, &program, &.{ "clone", "a", "b", "-d", "1" });
     try testing.expectEqualStrings("a", clone.processed_args.items[0].?.string);
@@ -1227,9 +1225,7 @@ test "action error is returned" {
     var program = make_program(&test_output);
     defer program.deinit(gpa);
 
-    _ = program.action(.{
-        .action_fn = failing_action,
-    });
+    _ = program.action(failing_action);
     try testing.expectError(error.ActionFailed, parse_user(gpa, &program, &.{}));
 }
 
@@ -1310,9 +1306,7 @@ test "unknown options" {
 
     const sub = program.command(gpa, "sub", .{});
     _ = sub.option(gpa, "--size <size>", "size", .{});
-    _ = sub.action(.{
-        .action_fn = noop_action,
-    });
+    _ = sub.action(noop_action);
     try testing.expectError(error.CommanderError, parse_user(gpa, &program, &.{ "sub", "--colr" }));
     try expect_exit(
         &program,
@@ -1343,11 +1337,11 @@ test "unknown options" {
 
 fn noop_action(
     gpa: Allocator,
-    context: ?*anyopaque,
+    io: std.Io,
     command: *Command,
 ) anyerror!void {
     _ = gpa;
-    _ = context;
+    _ = io;
     _ = command;
 }
 
@@ -1566,13 +1560,11 @@ test "default subcommand" {
     defer program.deinit(gpa);
 
     var log: CallLog = .{};
+    action_log = &log;
     const build = program.command(gpa, "build [target]", .{
         .is_default = true,
     });
-    _ = build.action(.{
-        .context = &log,
-        .action_fn = record_action,
-    });
+    _ = build.action(record_action);
     _ = program.command(gpa, "serve", .{
         .hidden = true,
     });
@@ -1599,12 +1591,10 @@ test "asterisk subcommand" {
     defer program.deinit(gpa);
 
     var log: CallLog = .{};
+    action_log = &log;
     _ = program.command(gpa, "known", .{});
     const fallback = program.command(gpa, "* [word]", .{});
-    _ = fallback.action(.{
-        .context = &log,
-        .action_fn = record_action,
-    });
+    _ = fallback.action(record_action);
     try parse_user(gpa, &program, &.{"other"});
     try testing.expectEqualStrings("other", fallback.processed_args.items[0].?.string);
 }
@@ -1632,10 +1622,8 @@ test "programs without subcommands" {
     defer with_action.deinit(gpa);
 
     var log: CallLog = .{};
-    _ = with_action.action(.{
-        .context = &log,
-        .action_fn = record_action,
-    });
+    action_log = &log;
+    _ = with_action.action(record_action);
     _ = with_action.command(gpa, "sub", .{});
     try parse_user(gpa, &with_action, &.{});
     try testing.expectEqual(@as(usize, 1), log.count);
@@ -1656,11 +1644,9 @@ test "life cycle hooks" {
     defer program.deinit(gpa);
 
     var log: CallLog = .{};
+    action_log = &log;
     const sub = program.command(gpa, "sub", .{});
-    _ = sub.action(.{
-        .context = &log,
-        .action_fn = record_action,
-    });
+    _ = sub.action(record_action);
     _ = program.hook(gpa, .pre_action, .{
         .context = &log,
         .hook_fn = record_pre_action,
@@ -1707,9 +1693,7 @@ test "positional and pass-through options" {
     _ = program.option(gpa, "-d, --debug", "debug", .{});
     const sub = program.command(gpa, "sub", .{});
     _ = sub.option(gpa, "-d, --debug", "debug", .{});
-    _ = sub.action(.{
-        .action_fn = noop_action,
-    });
+    _ = sub.action(noop_action);
 
     try parse_user(gpa, &program, &.{ "sub", "-d" });
     try testing.expect(program.get_option_value("debug") == null);
@@ -1724,9 +1708,7 @@ test "positional and pass-through options" {
 
     const run = program.command(gpa, "run <program> [args...]", .{});
     _ = run.pass_through_options(gpa, true);
-    _ = run.action(.{
-        .action_fn = noop_action,
-    });
+    _ = run.action(noop_action);
     _ = run.option(gpa, "-v", "verbose", .{});
     try parse_user(gpa, &program, &.{ "run", "-v", "node", "--inspect", "-v" });
     try expect_boolean(run, "v", true);
@@ -1757,9 +1739,7 @@ test "positional and pass-through options" {
         .is_default = true,
     });
     _ = main_command.option(gpa, "-x", "x", .{});
-    _ = main_command.action(.{
-        .action_fn = noop_action,
-    });
+    _ = main_command.action(noop_action);
     try parse_user(gpa, &defaulting, &.{"-x"});
     try expect_boolean(main_command, "x", true);
 }
@@ -2045,11 +2025,11 @@ test "output help colour" {
 }
 
 //
-// Goal: with no I/O and no environment the default output functions find no width and no colour,
-// as commander.js does for an output that is not a terminal.
+// Goal: with nothing read from the terminal and no environment the default output functions find
+// no width and no colour, as commander.js does for an output that is not a terminal.
 // Method: call each default with an empty output configuration.
 //
-test "default output functions without io" {
+test "default output functions with nothing read from the terminal" {
     const output: command_module.OutputConfiguration = .{};
     try testing.expect(try command_module.default_get_out_help_width(null, &output) == null);
     try testing.expect(try command_module.default_get_err_help_width(null, &output) == null);
@@ -2058,14 +2038,14 @@ test "default output functions without io" {
 }
 
 //
-// Goal: with I/O the default width and colour functions report what the real standard output and
-// error output are, as commander.js reads `process.stdout` and `process.stderr`.
+// Goal: after `read_terminal_output` the default width and colour functions report what the real
+// standard output and error output are, as commander.js reads `process.stdout` and
+// `process.stderr`.
 // Method: compare each default with `terminal` on the same files.
 //
-test "default output functions with io" {
-    const output: command_module.OutputConfiguration = .{
-        .io = testing.io,
-    };
+test "default output functions after read_terminal_output" {
+    var output: command_module.OutputConfiguration = .{};
+    try command_module.read_terminal_output(testing.io, &output);
     const stdout = std.Io.File.stdout();
     const stderr = std.Io.File.stderr();
     try testing.expectEqual(
@@ -2570,10 +2550,8 @@ test "add command" {
     _ = brew.exit_override(null);
     _ = brew.pass_through_options(gpa, true);
     var log: CallLog = .{};
-    _ = brew.action(.{
-        .context = &log,
-        .action_fn = record_action,
-    });
+    action_log = &log;
+    _ = brew.action(record_action);
     _ = program.add_command(gpa, brew, .{
         .is_default = true,
         .hidden = true,
@@ -2635,7 +2613,7 @@ test "usage and name" {
 
     _ = program.exit_override(null);
     _ = program.allow_excess_arguments(true);
-    _ = try program.parse(gpa, &.{ "/usr/local/bin/pizza.exe", "x" }, .{});
+    _ = try program.parse(gpa, testing.io, &.{ "/usr/local/bin/pizza.exe", "x" }, .{});
     try testing.expectEqualStrings("pizza", program.get_name());
     try testing.expectEqualStrings("/usr/local/bin/pizza.exe", program.script_path.?);
     try testing.expectEqualStrings("x", program.args.items[0]);
@@ -2647,7 +2625,7 @@ test "usage and name" {
     defer unnamed.deinit(gpa);
 
     _ = unnamed.exit_override(null);
-    _ = try unnamed.parse(gpa, &.{}, .{});
+    _ = try unnamed.parse(gpa, testing.io, &.{}, .{});
     try testing.expectEqualStrings("program", unnamed.get_name());
 
     const plain_usage = try program.get_usage(gpa);
@@ -2755,9 +2733,7 @@ test "errors are recorded on the program" {
 
     const sub = program.command(gpa, "sub", .{});
     _ = sub.argument(gpa, "<value>", "", .{});
-    _ = sub.action(.{
-        .action_fn = noop_action,
-    });
+    _ = sub.action(noop_action);
     try testing.expectError(error.CommanderError, parse_user(gpa, &program, &.{"sub"}));
     try expect_exit(&program, .missing_argument, 1, "error: missing required argument 'value'");
     try testing.expect(sub.exit_error == null);
@@ -2987,7 +2963,7 @@ fn parse_variadic_values(gpa: Allocator) !void {
 
     _ = program.exit_override(null);
     _ = program.option(gpa, "--letter <letters...>", "", .{});
-    _ = try program.parse(gpa, &.{ "--letter", "a", "b" }, .{
+    _ = try program.parse(gpa, testing.io, &.{ "--letter", "a", "b" }, .{
         .from = .user,
     });
     try testing.expectEqual(@as(usize, 2), program.get_option_value("letter").?.list.len);
@@ -3310,9 +3286,7 @@ test "exit override with a callback" {
     });
     _ = program.version(gpa, "1.2.3", .{});
     const sub = program.command(gpa, "sub <value>", .{});
-    _ = sub.action(.{
-        .action_fn = noop_action,
-    });
+    _ = sub.action(noop_action);
 
     try testing.expectError(error.CustomExit, parse_user(gpa, &program, &.{"-m"}));
     try testing.expectEqual(@as(u8, 1), record.exit_code);
@@ -3443,14 +3417,12 @@ test "command:* listener" {
     try testing.expectEqual(@as(u32, 1), no_commands_recorder.calls);
 
     var log: CallLog = .{};
+    action_log = &log;
     var recognised = make_program(&test_output);
     defer recognised.deinit(gpa);
 
     const install = recognised.command(gpa, "install", .{});
-    _ = install.action(.{
-        .context = &log,
-        .action_fn = record_action,
-    });
+    _ = install.action(record_action);
     var recognised_recorder: EventRecorder = .{};
     _ = recognised.on(gpa, "command:*", event_listener(&recognised_recorder));
     try parse_user(gpa, &recognised, &.{"install"});
@@ -3491,14 +3463,12 @@ test "command:<name> listener" {
     defer test_output.deinit();
 
     var log: CallLog = .{};
+    action_log = &log;
     var with_action = make_program(&test_output);
     defer with_action.deinit(gpa);
 
     const sub = with_action.command(gpa, "sub <file>", .{});
-    _ = sub.action(.{
-        .context = &log,
-        .action_fn = record_action,
-    });
+    _ = sub.action(record_action);
     _ = with_action.hook(gpa, .pre_action, .{
         .context = &log,
         .hook_fn = record_pre_action,
@@ -3570,7 +3540,7 @@ test "option and optionEnv events" {
     _ = program.option(gpa, "-f, --foo <required...>", "foo", .{
         .env = "BAR",
     });
-    _ = try program.parse(gpa, &.{ "--foo", "cli" }, .{
+    _ = try program.parse(gpa, testing.io, &.{ "--foo", "cli" }, .{
         .from = .user,
         .environ_map = &environ_map,
     });
@@ -3578,7 +3548,7 @@ test "option and optionEnv events" {
     try testing.expectEqualStrings("value:cli", option_recorder.text());
     try testing.expectEqual(@as(u32, 0), env_recorder.calls);
 
-    _ = try program.parse(gpa, &.{}, .{
+    _ = try program.parse(gpa, testing.io, &.{}, .{
         .from = .user,
         .environ_map = &environ_map,
     });
@@ -3594,7 +3564,7 @@ test "option and optionEnv events" {
     _ = optional.option(gpa, "-f, --foo [optional]", "foo", .{
         .env = "BAR",
     });
-    _ = try optional.parse(gpa, &.{}, .{
+    _ = try optional.parse(gpa, testing.io, &.{}, .{
         .from = .user,
         .environ_map = &environ_map,
     });
@@ -3613,7 +3583,7 @@ test "option and optionEnv events" {
     _ = boolean.option(gpa, "-B, --no-bar", "no bar", .{
         .env = "BAR",
     });
-    _ = try boolean.parse(gpa, &.{}, .{
+    _ = try boolean.parse(gpa, testing.io, &.{}, .{
         .from = .user,
         .environ_map = &environ_map,
     });
@@ -4226,9 +4196,7 @@ test "variadic argument with choices replaces its default" {
             },
         },
     });
-    _ = program.action(.{
-        .action_fn = noop_action,
-    });
+    _ = program.action(noop_action);
     try parse_user(gpa, &program, &.{ "b", "a" });
     const values = program.processed_args.items[0].?.list;
     try testing.expectEqual(@as(usize, 2), values.len);
@@ -5119,11 +5087,13 @@ test "a refused declaration reports a failed write" {
 
 fn noop_hook(
     gpa: Allocator,
+    io: std.Io,
     context: ?*anyopaque,
     this_command: *Command,
     action_command: *Command,
 ) anyerror!void {
     _ = gpa;
+    _ = io;
     _ = context;
     _ = this_command;
     _ = action_command;
@@ -5171,9 +5141,7 @@ test "declaration methods chain" {
         .hook(gpa, .pre_action, .{
             .hook_fn = noop_hook,
         })
-        .action(.{
-            .action_fn = noop_action,
-        })
+        .action(noop_action)
         .on(gpa, "custom", event_listener(&recorder))
         .once(gpa, "custom", event_listener(&recorder))
         .prepend_listener(gpa, "custom", event_listener(&recorder))
@@ -5315,9 +5283,7 @@ fn call_every_declaration_method(gpa: Allocator, command: *Command, source: *con
     try testing.expectEqual(command, command.hook(gpa, .pre_action, .{
         .hook_fn = noop_hook,
     }));
-    try testing.expectEqual(command, command.action(.{
-        .action_fn = noop_action,
-    }));
+    try testing.expectEqual(command, command.action(noop_action));
     try testing.expectEqual(command, command.exit_override(null));
     try testing.expectEqual(command, command.option(gpa, "-d", "", .{}));
     try testing.expectEqual(command, command.required_option(gpa, "-r <x>", "", .{}));
@@ -5427,9 +5393,7 @@ test "command returns the inert command when it cannot make the subcommand" {
 
     const serve = program.command(gpa, "serve", .{})
         .option(gpa, "-p, --port <number>", "port", .{})
-        .action(.{
-            .action_fn = noop_action,
-        });
+        .action(noop_action);
     try testing.expectEqual(command_module.inert_command, serve);
     try testing.expectEqual(@as(?DefinitionError, error.OutOfMemory), program.first_error);
     try testing.expectEqual(@as(usize, 0), program.commands.items.len);
@@ -5455,10 +5419,9 @@ test "parse returns the first recorded error before parsing" {
     defer program.deinit(gpa);
 
     var log: CallLog = .{};
-    _ = program.action(.{
-        .context = &log,
-        .action_fn = record_action,
-    }).command(gpa, "serve", .{}).alias(gpa, "serve").alias(gpa, "s");
+    action_log = &log;
+    _ = program.action(record_action).command(gpa, "serve", .{}).alias(gpa, "serve")
+        .alias(gpa, "s");
     try testing.expectError(error.CommandAliasSameAsName, parse_user(gpa, &program, &.{}));
     try testing.expectEqual(@as(usize, 0), log.count);
     try testing.expectEqual(@as(usize, 0), program.raw_args.items.len);
@@ -5466,7 +5429,7 @@ test "parse returns the first recorded error before parsing" {
     var sound = make_program(&test_output);
     defer sound.deinit(gpa);
 
-    const parsed = try sound.parse(gpa, &.{}, .{
+    const parsed = try sound.parse(gpa, testing.io, &.{}, .{
         .from = .user,
     });
     try testing.expectEqual(&sound, parsed);

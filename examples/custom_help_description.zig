@@ -61,11 +61,9 @@ pub fn main(init: std.process.Init) !void {
 
     _ = program.command(gpa, "child", .{})
         .option(gpa, "--gender", "specific gender of child", .{})
-        .action(.{
-            .action_fn = child_action,
-        });
+        .action(child_action);
 
-    _ = try program.parse(gpa, argv, .{});
+    _ = try program.parse(gpa, init.io, argv, .{});
 }
 
 //
@@ -73,11 +71,11 @@ pub fn main(init: std.process.Init) !void {
 //
 pub fn child_action(
     gpa: std.mem.Allocator,
-    context: ?*anyopaque,
+    io: std.Io,
     command: *commander.Command,
 ) anyerror!void {
     _ = gpa;
-    assert(context == null);
+    _ = io;
     assert(command.processed_args.items.len == 0);
 
     const writer = command.output.out.?;

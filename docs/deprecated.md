@@ -153,7 +153,7 @@ This library emits `command:*` as commander.js does: `on(gpa, "command:*", liste
 ```zig
 _ = program.exit_override(null);
 
-_ = program.parse(gpa, argv, .{}) catch |err| switch (err) {
+_ = program.parse(gpa, init.io, argv, .{}) catch |err| switch (err) {
     error.CommanderError => {
         if (program.exit_error.?.code == .unknown_command) {
             // Custom behaviour for an unknown subcommand.
@@ -189,7 +189,7 @@ This library has `command("*")`, as commander.js does: when the program has no a
 ```zig
 _ = program
     .command(gpa, "list", .{ .is_default = true })
-    .action(.{ .action_fn = list_files });
+    .action(list_files);
 ```
 
 ### cmd.description(cmdDescription, argDescriptions)

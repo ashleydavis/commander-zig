@@ -89,7 +89,7 @@ pub fn main(init: std.process.Init) !void {
         .env = "SIZE",
     });
 
-    _ = try program.parse(gpa, argv, .{
+    _ = try program.parse(gpa, init.io, argv, .{
         .environ_map = init.environ_map,
     });
 

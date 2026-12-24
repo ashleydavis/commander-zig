@@ -90,7 +90,7 @@ fn drink_with_boolean_timeout(unused: void) anyerror!void {
     try command.processed_args.append(gpa, .{
         .boolean = true,
     });
-    try arguments_extra.drink_action(gpa, null, &command);
+    try arguments_extra.drink_action(gpa, testing.io, &command);
 }
 
 //

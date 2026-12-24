@@ -43,7 +43,7 @@ pub fn main(init: std.process.Init) !void {
         .text = "\n\nExample call:\n  $ custom_help_text --help",
     });
 
-    _ = try program.parse(gpa, argv, .{});
+    _ = try program.parse(gpa, init.io, argv, .{});
 }
 
 test {

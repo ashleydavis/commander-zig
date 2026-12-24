@@ -52,26 +52,20 @@ pub fn main(init: std.process.Init) !void {
 
     _ = program.command(gpa, "build", .{})
         .description("build web site for deployment")
-        .action(.{
-            .action_fn = print_name_action,
-        });
+        .action(print_name_action);
 
     _ = program.command(gpa, "deploy", .{})
         .description("deploy web site to production")
-        .action(.{
-            .action_fn = print_name_action,
-        });
+        .action(print_name_action);
 
     _ = program.command(gpa, "serve", .{
         .is_default = true,
     })
         .description("launch web server")
         .option(gpa, "-p,--port <port_number>", "web port", .{})
-        .action(.{
-            .action_fn = serve_action,
-        });
+        .action(serve_action);
 
-    _ = try program.parse(gpa, argv, .{});
+    _ = try program.parse(gpa, init.io, argv, .{});
 }
 
 //
@@ -79,11 +73,11 @@ pub fn main(init: std.process.Init) !void {
 //
 pub fn print_name_action(
     gpa: std.mem.Allocator,
-    context: ?*anyopaque,
+    io: std.Io,
     command: *commander.Command,
 ) anyerror!void {
     _ = gpa;
-    assert(context == null);
+    _ = io;
     assert(command.processed_args.items.len == 0);
 
     const writer = command.output.out.?;
@@ -97,11 +91,11 @@ pub fn print_name_action(
 //
 pub fn serve_action(
     gpa: std.mem.Allocator,
-    context: ?*anyopaque,
+    io: std.Io,
     command: *commander.Command,
 ) anyerror!void {
     _ = gpa;
-    assert(context == null);
+    _ = io;
     assert(command.processed_args.items.len == 0);
 
     var port: []const u8 = "undefined";

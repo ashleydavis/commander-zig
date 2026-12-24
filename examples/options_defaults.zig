@@ -40,7 +40,7 @@ pub fn main(init: std.process.Init) !void {
         },
     });
 
-    _ = try program.parse(gpa, argv, .{});
+    _ = try program.parse(gpa, init.io, argv, .{});
 
     //
     // The default makes sure the option always has a value.

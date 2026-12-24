@@ -61,11 +61,9 @@ pub fn main(init: std.process.Init) !void {
             },
             .default_description = "one minute",
         })
-        .action(.{
-            .action_fn = drink_action,
-        });
+        .action(drink_action);
 
-    _ = try program.parse(gpa, argv, .{});
+    _ = try program.parse(gpa, init.io, argv, .{});
 }
 
 //
@@ -73,11 +71,11 @@ pub fn main(init: std.process.Init) !void {
 //
 pub fn drink_action(
     gpa: std.mem.Allocator,
-    context: ?*anyopaque,
+    io: std.Io,
     command: *commander.Command,
 ) anyerror!void {
     _ = gpa;
-    assert(context == null);
+    _ = io;
     assert(command.processed_args.items.len == 2);
 
     const drink_size = command.processed_args.items[0].?.string;

@@ -120,13 +120,12 @@ pub fn main(init: std.process.Init) !void {
 
     //
     // The colour of each output comes from chalk, and colour codes are removed with strip-ansi,
-    // so removing codes and measuring text agree. The I/O lets the default width functions read
-    // the terminal's width.
+    // so removing codes and measuring text agree. `read_terminal_output` gives the default width
+    // functions the terminal's width.
     //
     _ = program.configure_output(.{
         .out = &stdout_writer.interface,
         .err = &stderr_writer.interface,
-        .io = init.io,
         .environ_map = init.environ_map,
         .get_out_has_colors = .{
             .context = &chalk_stdout,
@@ -140,6 +139,7 @@ pub fn main(init: std.process.Init) !void {
             .strip_fn = strip_ansi,
         },
     });
+    try commander.read_terminal_output(init.io, &program.output);
 
     //
     // Subcommands copy the help configuration when they are made, so this goes first.
@@ -178,7 +178,7 @@ pub fn main(init: std.process.Init) !void {
         .argument(gpa, "<files...>", "files to queue for printing", .{})
         .option(gpa, "--double-sided", "print on both sides", .{});
 
-    _ = try program.parse(gpa, argv, .{});
+    _ = try program.parse(gpa, init.io, argv, .{});
 }
 
 //

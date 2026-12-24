@@ -58,7 +58,7 @@ pub fn main(init: std.process.Init) !void {
         })
         .option(gpa, "-C, --no-cheese", "You do not want any cheese", .{});
 
-    _ = try program.parse(gpa, argv, .{});
+    _ = try program.parse(gpa, init.io, argv, .{});
 
     const stdout = &stdout_writer.interface;
     try stdout.writeAll("you ordered a pizza with:\n");

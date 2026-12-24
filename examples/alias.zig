@@ -59,9 +59,7 @@ pub fn main(init: std.process.Init) !void {
     _ = program.command(gpa, "exec", .{})
         .argument(gpa, "<script>", "", .{})
         .alias(gpa, "ex")
-        .action(.{
-            .action_fn = exec_action,
-        });
+        .action(exec_action);
 
     _ = program.command(gpa, "print", .{})
         .argument(gpa, "<file>", "", .{})
@@ -71,11 +69,9 @@ pub fn main(init: std.process.Init) !void {
         .alias(gpa, "p")
         .alias(gpa, "pr")
         .aliases(gpa, &.{ "display", "show" })
-        .action(.{
-            .action_fn = print_action,
-        });
+        .action(print_action);
 
-    _ = try program.parse(gpa, argv, .{});
+    _ = try program.parse(gpa, init.io, argv, .{});
 }
 
 //
@@ -83,11 +79,11 @@ pub fn main(init: std.process.Init) !void {
 //
 pub fn exec_action(
     gpa: std.mem.Allocator,
-    context: ?*anyopaque,
+    io: std.Io,
     command: *commander.Command,
 ) anyerror!void {
     _ = gpa;
-    assert(context == null);
+    _ = io;
     assert(command.processed_args.items.len == 1);
 
     const writer = command.output.out.?;
@@ -100,11 +96,11 @@ pub fn exec_action(
 //
 pub fn print_action(
     gpa: std.mem.Allocator,
-    context: ?*anyopaque,
+    io: std.Io,
     command: *commander.Command,
 ) anyerror!void {
     _ = gpa;
-    assert(context == null);
+    _ = io;
     assert(command.processed_args.items.len == 1);
 
     const writer = command.output.out.?;

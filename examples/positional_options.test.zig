@@ -92,7 +92,7 @@ fn upload_with_boolean_port(unused: void) anyerror!void {
         .boolean = true,
     });
     try upload_command.check_definition();
-    try positional_options.upload_action(gpa, null, upload_command);
+    try positional_options.upload_action(gpa, testing.io, upload_command);
 }
 
 //

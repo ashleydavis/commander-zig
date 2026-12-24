@@ -47,7 +47,7 @@ pub fn main(init: std.process.Init) !void {
         .option(gpa, "-s, --separator <char>", "", .{})
         .argument(gpa, "<string>", "", .{});
 
-    _ = try program.parse(gpa, argv, .{});
+    _ = try program.parse(gpa, init.io, argv, .{});
 
     assert(program.args.items.len == 1);
     var limit: ?usize = null;

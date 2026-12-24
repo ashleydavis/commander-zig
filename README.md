@@ -61,7 +61,7 @@ pub fn main(init: std.process.Init) !void {
         .option(gpa, "-s, --separator <char>", "", .{})
         .argument(gpa, "<string>", "", .{});
 
-    _ = try program.parse(gpa, argv, .{});
+    _ = try program.parse(gpa, init.io, argv, .{});
 
     var limit: ?usize = null;
     if (program.get_option_value("first") != null) {
@@ -109,20 +109,18 @@ Example file: [string_util.zig](examples/string_util.zig)
                 .string = ",",
             },
         })
-        .action(.{
-            .action_fn = split_action,
-        });
+        .action(split_action);
 
-    _ = try program.parse(gpa, argv, .{});
+    _ = try program.parse(gpa, init.io, argv, .{});
 }
 
 pub fn split_action(
     gpa: std.mem.Allocator,
-    context: ?*anyopaque,
+    io: std.Io,
     command: *commander.Command,
 ) anyerror!void {
     _ = gpa;
-    _ = context;
+    _ = io;
     const text = command.processed_args.items[0].?.string;
     const separator = command.get_option_value("separator").?.string;
     var limit: ?usize = null;
@@ -167,6 +165,7 @@ More samples can be found in the [examples](examples/) directory. `zig build exa
 - [Terminology](docs/terminology.md): the terms these docs use.
 - [Deprecated](docs/deprecated.md): the features commander.js deprecates and their Zig form, where the port has one.
 - [Release policy](docs/release-policy.md): how this port is versioned.
+- [Migrating from another commander port](docs/migrating.md): moving a program from a hand-written port or a commander.js translation onto this library.
 - [Upgrading from commander.js](docs/upgrading.md): the commander.js commit this port follows and how to bring in later changes.
 - [Development](docs/development.md): the layout of the repository, running the tests and measuring coverage.
 - [Coverage](docs/coverage.md): measuring coverage with kcov and the 100% check.

@@ -63,35 +63,29 @@ pub fn main(init: std.process.Init) !void {
     defer program.deinit(gpa);
 
     //
-    // With the I/O and the environment, the default width and colour functions look at the real
-    // outputs, as commander.js does.
+    // With what `read_terminal_output` finds and the environment, the default width and colour
+    // functions answer for the real outputs, as commander.js does.
     //
     program.output = .{
         .out = &stdout_writer.interface,
         .err = &stderr_writer.interface,
-        .io = init.io,
         .environ_map = init.environ_map,
     };
+    try commander.read_terminal_output(init.io, &program.output);
     program.command_factory = .{
         .create_fn = create_command_with_trace,
     };
     _ = program
         .option(gpa, "-v, --verbose", "", .{})
-        .action(.{
-            .action_fn = inspect_command_action,
-        });
+        .action(inspect_command_action);
 
     _ = program.command(gpa, "serve [params...]", .{})
         .option(gpa, "-p, --port <number>", "port number", .{})
-        .action(.{
-            .action_fn = inspect_command_action,
-        });
+        .action(inspect_command_action);
 
-    _ = program.command(gpa, "build <target>", .{}).action(.{
-        .action_fn = inspect_command_action,
-    });
+    _ = program.command(gpa, "build <target>", .{}).action(inspect_command_action);
 
-    _ = try program.parse(gpa, argv, .{});
+    _ = try program.parse(gpa, init.io, argv, .{});
 }
 
 //
@@ -120,11 +114,11 @@ pub fn create_command_with_trace(
 //
 pub fn inspect_command_action(
     gpa: std.mem.Allocator,
-    context: ?*anyopaque,
+    io: std.Io,
     command: *commander.Command,
 ) anyerror!void {
     _ = gpa;
-    assert(context == null);
+    _ = io;
     const writer = command.output.out.?;
     try writer.print("Called '{s}'\n", .{command.get_name()});
     try writer.writeAll("args: ");

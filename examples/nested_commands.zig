@@ -51,12 +51,8 @@ pub fn main(init: std.process.Init) !void {
     // Nested commands added with `command`.
     //
     const brew = program.command(gpa, "brew", .{});
-    _ = brew.command(gpa, "tea", .{}).action(.{
-        .action_fn = print_command_path_action,
-    });
-    _ = brew.command(gpa, "coffee", .{}).action(.{
-        .action_fn = print_command_path_action,
-    });
+    _ = brew.command(gpa, "tea", .{}).action(print_command_path_action);
+    _ = brew.command(gpa, "coffee", .{}).action(print_command_path_action);
 
     //
     // A nested command made separately and added with `add_command`, which takes ownership of it
@@ -64,7 +60,7 @@ pub fn main(init: std.process.Init) !void {
     //
     _ = program.add_command(gpa, try create_heat_command(gpa, program.output), .{});
 
-    _ = try program.parse(gpa, argv, .{});
+    _ = try program.parse(gpa, init.io, argv, .{});
 }
 
 //
@@ -83,12 +79,8 @@ pub fn create_heat_command(
     errdefer heat_command.destroy(gpa);
 
     heat_command.output = output;
-    _ = heat_command.command(gpa, "jug", .{}).action(.{
-        .action_fn = print_command_path_action,
-    });
-    _ = heat_command.command(gpa, "pot", .{}).action(.{
-        .action_fn = print_command_path_action,
-    });
+    _ = heat_command.command(gpa, "jug", .{}).action(print_command_path_action);
+    _ = heat_command.command(gpa, "pot", .{}).action(print_command_path_action);
     try heat_command.check_definition();
     return heat_command;
 }
@@ -98,11 +90,11 @@ pub fn create_heat_command(
 //
 pub fn print_command_path_action(
     gpa: std.mem.Allocator,
-    context: ?*anyopaque,
+    io: std.Io,
     command: *commander.Command,
 ) anyerror!void {
     _ = gpa;
-    assert(context == null);
+    _ = io;
     assert(command.processed_args.items.len == 0);
 
     const writer = command.output.out.?;

@@ -57,11 +57,9 @@ pub fn main(init: std.process.Init) !void {
             },
         })
         .description("Example program with argument descriptions")
-        .action(.{
-            .action_fn = connect_action,
-        });
+        .action(connect_action);
 
-    _ = try program.parse(gpa, argv, .{});
+    _ = try program.parse(gpa, init.io, argv, .{});
 }
 
 //
@@ -69,11 +67,11 @@ pub fn main(init: std.process.Init) !void {
 //
 pub fn connect_action(
     gpa: std.mem.Allocator,
-    context: ?*anyopaque,
+    io: std.Io,
     command: *commander.Command,
 ) anyerror!void {
     _ = gpa;
-    assert(context == null);
+    _ = io;
     assert(command.processed_args.items.len == 2);
 
     const server = command.processed_args.items[0].?.string;
